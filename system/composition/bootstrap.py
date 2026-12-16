@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 组合根：唯一负责把端口实现接到驱动适配器上的位置
+# 文件：system/composition/bootstrap.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driving.http.admin, adapters.driving.http.health, adapters.driving.onebot.handlers, composition.runtime, nonebot, nonebot.adapters.onebot.v11, shared.admin_settings, shared.chat_settings 等
+# 联动：被 start_clean 导入
+# 层级：Composition Root
 """组合根：唯一负责把端口实现接到驱动适配器上的位置。"""
 
 from __future__ import annotations
@@ -29,7 +36,11 @@ from units.SchedulerUnit.service import ChatScheduler
 from verticals.ChatModule.service import ChatModule
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def build_application():
+    """build_application：实现组合根：唯一负责把端口实现接到驱动适配器上的位置对应逻辑。"""
     nonebot.init()
 
     driver = nonebot.get_driver()
@@ -97,6 +108,7 @@ def build_application():
         memory_admin=runtime,
         tool_admin=runtime,
         chat_module=chat_module,
+        profile_provider=lambda: runtime.profile_service,
     )
 
     nonebot.logger.info(
@@ -106,5 +118,10 @@ def build_application():
 
 
 def run() -> None:
+    """run：实现组合根：唯一负责把端口实现接到驱动适配器上的位置对应逻辑。
+
+    Returns:
+        None。
+    """
     build_application()
     nonebot.run()

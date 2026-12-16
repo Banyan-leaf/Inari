@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏
+# 文件：system/shared/observability.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：contextvars, datetime, json, logging, logging.handlers, nonebot.log, os, pathlib, typing, uuid
+# 联动：被 composition.bootstrap, tests.unit.test_observability, units.AuditUnit.service, units.ChatUnit.service, units.ToolUnit.external 导入
+# 层级：Shared — 配置与公共设施
 """结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏。"""
 
 from __future__ import annotations
@@ -31,19 +38,51 @@ _SECRET_PARTS = (
 )
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def set_request_id(value: str) -> Token:
+    """set_request_id：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
+
+    Args:
+        value: 参数。（str）
+
+    Returns:
+        Token。
+    """
     return _request_id.set(value)
 
 
 def reset_request_id(token: Token) -> None:
+    """reset_request_id：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
+
+    Args:
+        token: 参数。（Token）
+
+    Returns:
+        None。
+    """
     _request_id.reset(token)
 
 
 def current_request_id() -> str | None:
+    """current_request_id：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
+
+    Returns:
+        str | None。
+    """
     return _request_id.get()
 
 
 def _redact_key(key: str) -> bool:
+    """_redact_key：结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏的内部辅助操作。
+
+    Args:
+        key: 参数。（str）
+
+    Returns:
+        bool。
+    """
     lowered = key.lower()
     # Token usage counters are metrics, not secrets.
     if lowered.endswith(("_tokens", "_token_count", "_token_total")):
@@ -54,6 +93,15 @@ def _redact_key(key: str) -> bool:
 
 
 def _safe(value: Any, *, depth: int = 0) -> Any:
+    """_safe：结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏的内部辅助操作。
+
+    Args:
+        value: 参数。（Any）
+        depth: 参数。（int）
+
+    Returns:
+        Any。
+    """
     if depth > 3:
         return "<nested>"
     if isinstance(value, (str, int, float, bool)) or value is None:
@@ -79,7 +127,16 @@ def _safe(value: Any, *, depth: int = 0) -> Any:
 
 
 class _JsonFormatter(logging.Formatter):
+    """_JsonFormatter：结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏。"""
     def format(self, record: logging.LogRecord) -> str:
+        """format：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
+
+        Args:
+            record: 参数。（logging.LogRecord）
+
+        Returns:
+            str。
+        """
         payload = {
             "ts": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,
@@ -92,6 +149,14 @@ class _JsonFormatter(logging.Formatter):
 
 
 def configure_event_logging(path: str | None = None) -> None:
+    """configure_event_logging：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
+
+    Args:
+        path: 参数。（str | None）
+
+    Returns:
+        None。
+    """
     global _configured
     if _configured:
         return
@@ -119,7 +184,16 @@ _framework_log_configured = False
 
 
 class _FrameworkFormatter(logging.Formatter):
+    """_FrameworkFormatter：结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏。"""
     def format(self, record: logging.LogRecord) -> str:
+        """format：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
+
+        Args:
+            record: 参数。（logging.LogRecord）
+
+        Returns:
+            str。
+        """
         payload = {
             "ts": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,
@@ -186,6 +260,15 @@ def configure_framework_logging(path: str | None = None) -> None:
 
 
 def emit_event(event: str, **fields: Any) -> None:
+    """emit_event：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
+
+    Args:
+        event: 参数。（str）
+        fields: 可变关键字参数。
+
+    Returns:
+        None。
+    """
     if not _configured:
         return
     request_id = fields.pop("request_id", None) or current_request_id()

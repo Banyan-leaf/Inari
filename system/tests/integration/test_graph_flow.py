@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_graph_flow
+# 文件：system/tests/integration/test_graph_flow.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.graph.neo4j_graph, adapters.driven.persistence.postgres_graph, adapters.driven.persistence.postgres_memory, asyncio, asyncpg, core.context.graph_builder, dataclasses, ports.graph 等
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/integration/test_graph_flow.py。"""
 from __future__ import annotations
 
 import asyncio
@@ -25,24 +34,41 @@ from units.GraphUnit.extraction import (
 from units.GraphUnit.service import GraphService
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class MappingGraphExtractor:
+    """MappingGraphExtractor：test_graph_flow。"""
     def __init__(self, results: dict[UUID, GraphExtractionResult]) -> None:
+        """初始化实例。"""
         self.results = results
         self.calls: list[UUID] = []
 
     async def extract(self, memories):
+        """extract：实现test_graph_flow对应逻辑。
+
+        Args:
+            memories: 参数。
+        """
         memory = memories[0]
         self.calls.append(memory.id)
         return self.results[memory.id]
 
 
 class FlakyExtractor(MappingGraphExtractor):
+    """FlakyExtractor：test_graph_flow。"""
     def __init__(self, results: dict[UUID, GraphExtractionResult]) -> None:
+        """初始化实例。"""
         super().__init__(results)
         self.fail_once = True
         self.attempts = 0
 
     async def extract(self, memories):
+        """extract：实现test_graph_flow对应逻辑。
+
+        Args:
+            memories: 参数。
+        """
         self.attempts += 1
         if self.fail_once:
             self.fail_once = False
@@ -51,20 +77,40 @@ class FlakyExtractor(MappingGraphExtractor):
 
 
 class FlakyReadyStore:
+    """FlakyReadyStore：test_graph_flow。"""
     def __init__(self, delegate: Neo4jGraphStore) -> None:
+        """初始化实例。"""
         self.delegate = delegate
         self.fail_once = True
 
     async def ensure_schema(self) -> None:
+        """ensure_schema：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         if self.fail_once:
             self.fail_once = False
             raise RuntimeError("neo4j initially unavailable")
         await self.delegate.ensure_schema()
 
     async def ping(self) -> None:
+        """ping：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         await self.delegate.ping()
 
     async def sync_memory(self, **kwargs) -> None:
+        """sync_memory：实现test_graph_flow对应逻辑。
+
+        Args:
+            kwargs: 可变关键字参数。
+
+        Returns:
+            None。
+        """
         await self.delegate.sync_memory(**kwargs)
 
     async def query_neighbors(
@@ -73,29 +119,75 @@ class FlakyReadyStore:
         seed_entity_ids,
         max_hops: int = 2,
         max_edges: int = 15,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[GraphTriple]:
+        """query_neighbors：实现test_graph_flow对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            seed_entity_ids: 参数。
+            max_hops: 参数。（int）
+            max_edges: 参数。（int）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            list[GraphTriple]。
+        """
         return await self.delegate.query_neighbors(
-            scope, seed_entity_ids, max_hops=max_hops, max_edges=max_edges
+            scope,
+            seed_entity_ids,
+            max_hops=max_hops,
+            max_edges=max_edges,
+            subject_user_id=subject_user_id,
+            include_shared=include_shared,
         )
 
     async def close(self) -> None:
+        """close：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         return None
 
 
 class FlakyGraphStore:
+    """FlakyGraphStore：test_graph_flow。"""
     def __init__(self, delegate: Neo4jGraphStore) -> None:
+        """初始化实例。"""
         self.delegate = delegate
         self.sync_calls = 0
         self.sync_calls_by_memory = {}
         self.fail_once = True
 
     async def ensure_schema(self) -> None:
+        """ensure_schema：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         await self.delegate.ensure_schema()
 
     async def ping(self) -> None:
+        """ping：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         await self.delegate.ping()
 
     async def sync_memory(self, **kwargs) -> None:
+        """sync_memory：实现test_graph_flow对应逻辑。
+
+        Args:
+            kwargs: 可变关键字参数。
+
+        Returns:
+            None。
+        """
         self.sync_calls += 1
         memory_id = kwargs.get("memory_id")
         self.sync_calls_by_memory[memory_id] = (
@@ -112,12 +204,38 @@ class FlakyGraphStore:
         seed_entity_ids,
         max_hops: int = 2,
         max_edges: int = 15,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[GraphTriple]:
+        """query_neighbors：实现test_graph_flow对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            seed_entity_ids: 参数。
+            max_hops: 参数。（int）
+            max_edges: 参数。（int）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            list[GraphTriple]。
+        """
         return await self.delegate.query_neighbors(
-            scope, seed_entity_ids, max_hops=max_hops, max_edges=max_edges
+            scope,
+            seed_entity_ids,
+            max_hops=max_hops,
+            max_edges=max_edges,
+            subject_user_id=subject_user_id,
+            include_shared=include_shared,
         )
 
     async def close(self) -> None:
+        """close：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         return None
 
 
@@ -128,6 +246,17 @@ def _extraction(
     coffee_aliases: tuple[str, ...] = ("美式",),
     relation_confidence: float = 0.92,
 ) -> GraphExtractionResult:
+    """_extraction：test_graph_flow的内部辅助操作。
+
+    Args:
+        memory_id: 参数。（UUID）
+        coffee_name: 参数。（str）
+        coffee_aliases: 参数。（tuple[str, ...]）
+        relation_confidence: 参数。（float）
+
+    Returns:
+        GraphExtractionResult。
+    """
     return GraphExtractionResult(
         entities=(
             RawGraphEntity(
@@ -158,7 +287,13 @@ def _extraction(
 
 
 class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
+    """GraphFlowIntegrationTest：测试用例集合。"""
     async def asyncSetUp(self) -> None:
+        """asyncSetUp：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         pg = PostgresSettings.from_env()
         self.pool = await asyncpg.create_pool(
             **pg.connect_kwargs(), min_size=1, max_size=2
@@ -190,6 +325,11 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.services: list[GraphService] = []
 
     async def asyncTearDown(self) -> None:
+        """asyncTearDown：实现test_graph_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         scope_ids = [self.scope.id, self.other_scope.id]
         async with self.pool.acquire() as conn:
             for table in ("graph_outbox", "graph_extract_jobs", "graph_relations"):
@@ -220,6 +360,15 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         results: dict[UUID, GraphExtractionResult],
         graph_store=None,
     ) -> GraphService:
+        """_service：test_graph_flow的内部辅助操作。
+
+        Args:
+            results: 参数。（dict[UUID, GraphExtractionResult]）
+            graph_store: 参数。
+
+        Returns:
+            GraphService。
+        """
         service = GraphService(
             repository=self.repo,
             graph_store=graph_store or self.neo4j,
@@ -232,6 +381,7 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         return service
 
     async def test_graph_pg_to_neo4j_sync_and_cross_scope_isolation(self) -> None:
+        """测试用例：test_graph_pg_to_neo4j_sync_and_cross_scope_isolation。"""
         memory = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",
@@ -298,7 +448,49 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
             ),
         )
 
+    async def test_shared_graph_subject_is_visible_to_all_group_members(self) -> None:
+        """测试用例：test_shared_graph_subject_is_visible_to_all_group_members。"""
+        shared_memory = await self.store.add_memory(
+            scope=self.scope,
+            content="群共享活动",
+            subject_user_id=None,
+        )
+        extraction = GraphExtractionResult(
+            entities=(
+                RawGraphEntity(
+                    key="activity",
+                    name="群活动",
+                    entity_type="Event",
+                    aliases=("活动",),
+                    confidence=0.9,
+                ),
+            ),
+            relations=(
+                RawGraphRelation(
+                    source_key="activity",
+                    relation_type="RELATES_TO",
+                    target_key="activity",
+                    confidence=0.9,
+                    memory_id=shared_memory.id,
+                ),
+            ),
+        )
+        service = self._service({shared_memory.id: extraction})
+        await service.enqueue_memories(
+            scope=self.scope, user_id="111", memories=[shared_memory]
+        )
+        await service.wait_for_background_tasks(timeout=15)
+        block_a = await service.retrieve_block(
+            self.scope, "111", "群里有什么活动？", ["群活动"]
+        )
+        block_b = await service.retrieve_block(
+            self.scope, "222", "群里有什么活动？", ["群活动"]
+        )
+        self.assertIn("群活动", block_a)
+        self.assertIn("群活动", block_b)
+
     async def test_relation_evidence_survives_until_last_memory_invalidated(self) -> None:
+        """测试用例：test_relation_evidence_survives_until_last_memory_invalidated。"""
         memory_a = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",
@@ -359,6 +551,7 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_outbox_retry_and_processing_requeue_recovery(self) -> None:
+        """测试用例：test_outbox_retry_and_processing_requeue_recovery。"""
         memory = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",
@@ -421,7 +614,8 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["status"], "done")
         self.assertEqual(extract_row["status"], "done")
 
-    async def test_alias_merge_and_user_identity_within_scope(self) -> None:
+    async def test_subject_separated_entities_and_user_identity_within_scope(self) -> None:
+        """测试用例：test_subject_separated_entities_and_user_identity_within_scope。"""
         memory_a = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",
@@ -450,20 +644,32 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
         await service.wait_for_background_tasks(timeout=15)
 
-        names = [entity.name for entity in await self.repo.list_entities(self.scope)]
+        entities = await self.repo.list_entities(self.scope)
+        names = [entity.name for entity in entities]
         self.assertIn("用户111", names)
         self.assertIn("用户222", names)
-        self.assertEqual(names.count("美式咖啡"), 1)
-        self.assertNotIn("美式", names)
+        self.assertIn("美式咖啡", names)
+        self.assertIn("美式", names)
         self.assertEqual(len(await self.repo.list_relations(self.scope)), 2)
+        self.assertEqual(
+            {entity.subject_user_id for entity in entities}, {"111", "222"}
+        )
 
         block = await service.retrieve_block(
             self.scope, "111", "我喝什么咖啡？", ["咖啡"]
         )
         self.assertIn("美式咖啡", block)
+        self.assertNotIn("用户222", block)
+
+        other_block = await service.retrieve_block(
+            self.scope, "222", "我喝什么咖啡？", ["咖啡"]
+        )
+        self.assertIn("美式", other_block)
+        self.assertNotIn("用户111", other_block)
 
 
     async def test_auto_reconnect_requeues_failed_outbox(self) -> None:
+        """测试用例：test_auto_reconnect_requeues_failed_outbox。"""
         memory = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",
@@ -511,6 +717,7 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_low_confidence_relation_requires_review_and_projects_after_approval(self) -> None:
+        """测试用例：test_low_confidence_relation_requires_review_and_projects_after_approval。"""
         memory = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",
@@ -544,6 +751,7 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("用户111", block)
 
     async def test_extraction_job_retries_independently(self) -> None:
+        """测试用例：test_extraction_job_retries_independently。"""
         memory = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",

@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Inari M4 backup: PostgreSQL dump + Neo4j offline dump + .env snapshot.
-# Backup files are written under docker/data/backups/<timestamp>/ (D: drive, gitignored).
+# Inari · M4 备份脚本（PostgreSQL + Neo4j + .env 快照）
+# 文件：system/scripts/backup.sh
+# 版本：随 Inari 仓库统一管理
+# 依赖：bash, docker compose, pg_dump, neo4j-admin, python3
+# 联动：由 backup_cron.sh 或手动调用
+# 层级：L4 — 辅助脚本
+# 备份输出到 docker/data/backups/<timestamp>/（D 盘，gitignore）。
 set -Eeuo pipefail
 
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 BASE="${BACKUP_ROOT:-$ROOT/docker/data/backups}"

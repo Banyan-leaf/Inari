@@ -1,8 +1,15 @@
+#!/usr/bin/env python3
+# Inari · OneBot v11 入站事件适配层：只负责协议翻译与执行 core/router 决策
+# 文件：system/adapters/driving/onebot/handlers.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driving.onebot.addressing, core.router, core.utils.text, nonebot, nonebot.adapters.onebot.v11, ports.chat, ports.chat_module, ports.memory, ports.memory_admin, ports.profile, ports.tools 等
+# 联动：被 composition.bootstrap, tests.unit.test_llm_and_extraction 导入
+# 层级：Adapter — Driving / onebot
 """OneBot v11 入站事件适配层：只负责协议翻译与执行 core/router 决策。"""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from nonebot import on_message
 from nonebot.adapters.onebot.v11 import (
@@ -13,10 +20,11 @@ from nonebot.adapters.onebot.v11 import (
 
 from core.router import RouteDecision, Router
 from core.utils.text import split_reply_text
-from ports.chat import ChatRequest, ChatResponder
+from ports.chat import ActorIdentity, ChatRequest, ChatResponder
 from ports.memory import MemoryScope
 from ports.memory_admin import MemoryAdmin, MemoryCommandRequest
 from ports.chat_module import ChatScenario
+from ports.profile import ProfileServicePort
 from ports.tools import ToolApprovalAdmin
 from shared.settings import M0Settings
 
@@ -26,6 +34,7 @@ BASE_HELP_TEXT = (
     "Inari\n"
     "/ping 检查连通性\n"
     "/help 查看帮助\n"
+    "/whoami 查看当前识别身份\n"
     "{memory_help}"
     "群聊：@机器人 或引用机器人消息触发；私聊：直接发送。"
 )
@@ -33,7 +42,18 @@ MEMORY_HELP_TEXT = (
     "/memory 查看关于你的长期记忆\n"
     "/forget me 忘掉关于你的长期记忆（也可直接说“忘掉我”）\n"
 )
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _command_request(event: MessageEvent) -> MemoryCommandRequest:
+    """_command_request：OneBot v11 入站事件适配层：只负责协议翻译与执行 core/router 决策的内部辅助操作。
+
+    Args:
+        event: 参数。（MessageEvent）
+
+    Returns:
+        MemoryCommandRequest。
+    """
     return MemoryCommandRequest(scope=scope_for_event(event), user_id=str(event.user_id))
 
 
@@ -43,6 +63,7 @@ def register_onebot_handlers(
     memory_admin: MemoryAdmin | None = None,
     tool_admin: ToolApprovalAdmin | None = None,
     chat_module: ChatScenario | None = None,
+    profile_provider: Callable[[], ProfileServicePort | None] | None = None,
 ) -> RecentSentMessages:
     """注册协议监听器，返回供后续查看的已发送消息缓存。"""
 
@@ -99,6 +120,33 @@ def register_onebot_handlers(
             return
         if command == "help":
             await send_text(bot, event, help_text)
+            return
+        if command == "whoami":
+            profile = profile_provider() if profile_provider else None
+            if profile is None or route is None:
+                await send_text(bot, event, "身份服务暂未就绪。")
+                return
+            group_id = route.scope.split(":", 1)[1] if route.is_group else None
+            info = await profile.whoami(
+                platform="qq", user_id=route.user_id, group_id=group_id
+            )
+            lines = [
+                "当前识别身份：",
+                f"QQ：{info.user_id}",
+            ]
+            if info.group_id:
+                lines.append(f"当前群：{info.group_id}")
+                lines.append(f"群名片：{info.card or '无'}")
+            else:
+                lines.append("会话：私聊")
+            lines.extend(
+                [
+                    f"QQ 昵称：{info.nickname or '未记录'}",
+                    f"显示名：{info.display_name}",
+                    f"记忆归属：QQ {info.user_id}",
+                ]
+            )
+            await send_text(bot, event, "\n".join(lines))
             return
         if command == "memory":
             if memory_admin is not None:
@@ -172,6 +220,16 @@ def register_onebot_handlers(
             sent_messages,
             is_admin=str(event.user_id) in settings.superusers,
         )
+        profile = profile_provider() if profile_provider else None
+        if profile is not None and not route.from_self:
+            group_id = route.scope.split(":", 1)[1] if route.is_group else None
+            await profile.observe(
+                platform="qq",
+                user_id=route.user_id,
+                group_id=group_id,
+                card=route.group_card,
+                nickname=route.nickname,
+            )
         decision = router.route(route)
         if decision.kind == "ignore":
             return
@@ -179,12 +237,18 @@ def register_onebot_handlers(
             text = route.text.strip()
             if not text:
                 return
+            identity = ActorIdentity(
+                platform="qq",
+                user_id=route.user_id,
+                display_name=route.display_name,
+            )
             request = ChatRequest(
                 scope=route.scope,
                 user_id=route.user_id,
                 text=text,
                 source_msg_id=event.message_id,
                 is_admin=route.is_admin,
+                identity=identity,
             )
 
             async def deliver(reply: str) -> None:

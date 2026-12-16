@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索
+# 文件：system/units/GraphUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, core.context.graph_builder, logging, ports.graph, ports.llm, ports.memory, shared.graph_settings, time, typing, units.GraphUnit.extraction, units.MemoryUnit.retrieval, uuid
+# 联动：被 composition.runtime, scripts.backfill_graph, scripts.rebuild_graph_projection, tests.integration.test_graph_flow 导入
+# 层级：L2 — 业务单元
 """M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索。"""
 
 from __future__ import annotations
@@ -32,7 +39,11 @@ from units.MemoryUnit.retrieval import extract_keywords
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class GraphService(GraphContextProvider):
+    """GraphService：M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索。"""
     def __init__(
         self,
         *,
@@ -43,6 +54,7 @@ class GraphService(GraphContextProvider):
         context_builder: GraphContextBuilder,
         settings: GraphSettings,
     ) -> None:
+        """初始化实例。"""
         self._repository = repository
         self._graph_store = graph_store
         self._memory_store = memory_store
@@ -113,6 +125,17 @@ class GraphService(GraphContextProvider):
         memories: Sequence[MemoryRecord],
         request_id: str | None = None,
     ) -> None:
+        """enqueue_memories：实现M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            memories: 参数。（Sequence[MemoryRecord]）
+            request_id: 参数。（str | None）
+
+        Returns:
+            None。
+        """
         if not self._settings.enabled or not memories:
             return
         active = [memory for memory in memories if memory.is_active]
@@ -135,6 +158,18 @@ class GraphService(GraphContextProvider):
         success: bool = True,
         error_type: str | None = None,
     ) -> None:
+        """_log_extraction_usage：M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索的内部辅助操作。
+
+        Args:
+            job: 参数。（GraphExtractJob）
+            response: 模型响应。（LlmResponse | None）
+            latency_ms: 参数。（int）
+            success: 参数。（bool）
+            error_type: 参数。（str | None）
+
+        Returns:
+            None。
+        """
         record = LlmUsageRecord(
             request_id=job.request_id,
             scope=job.scope,
@@ -160,6 +195,14 @@ class GraphService(GraphContextProvider):
             )
 
     async def run_pending_extractions(self, limit: int = 5) -> int:
+        """run_pending_extractions：实现M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            int。
+        """
         processed = 0
         for _ in range(max(0, limit)):
             job = await self._repository.claim_graph_extract_job()
@@ -221,20 +264,47 @@ class GraphService(GraphContextProvider):
         memories: Sequence[MemoryRecord],
         result: GraphExtractionResult,
     ) -> None:
+        """_save_result：M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            memories: 参数。（Sequence[MemoryRecord]）
+            result: 执行结果。（GraphExtractionResult）
+
+        Returns:
+            None。
+        """
         memory_by_id = {memory.id: memory for memory in memories}
+        subjects = {memory.subject_user_id for memory in memories}
+        subject_user_id = next(iter(subjects)) if len(subjects) == 1 else None
         entities: list[GraphEntityCandidate] = []
         entity_by_key: dict[str, GraphEntityCandidate] = {}
         for raw in result.entities:
             if raw.key == "user":
-                candidate = GraphEntityCandidate(
-                    key="user",
-                    entity_type="Person",
-                    name=f"用户{user_id}",
-                    aliases=tuple(dict.fromkeys(("用户", "我", *raw.aliases))),
-                    properties={"user_id": str(user_id), "display_name": "用户"},
-                    confidence=0.95,
-                    match_aliases=False,
-                )
+                if subject_user_id is not None:
+                    candidate = GraphEntityCandidate(
+                        key="user",
+                        entity_type="Person",
+                        name=f"用户{subject_user_id}",
+                        aliases=tuple(dict.fromkeys(("用户", "我", *raw.aliases))),
+                        properties={
+                            "user_id": str(subject_user_id),
+                            "display_name": "用户",
+                        },
+                        confidence=0.95,
+                        match_aliases=False,
+                    )
+                else:
+                    candidate = GraphEntityCandidate(
+                        key="user",
+                        entity_type="Person",
+                        name="用户",
+                        aliases=tuple(dict.fromkeys(("用户", "我", *raw.aliases))),
+                        properties={"display_name": "用户"},
+                        confidence=0.95,
+                        match_aliases=False,
+                    )
             else:
                 candidate = GraphEntityCandidate(
                     key=raw.key,
@@ -306,6 +376,7 @@ class GraphService(GraphContextProvider):
             relations=relations,
             links=links,
             memory_ids=[memory.id for memory in memories],
+            subject_user_id=subject_user_id,
         )
         logger.info(
             "graph saved scope=%s memories=%d entities=%d relations=%d",
@@ -322,6 +393,17 @@ class GraphService(GraphContextProvider):
         query_text: str,
         keywords: Sequence[str] | None = None,
     ) -> str:
+        """retrieve_block：实现M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            query_text: 参数。（str）
+            keywords: 参数。（Sequence[str] | None）
+
+        Returns:
+            str。
+        """
         if not self._settings.enabled or not self._schema_ready:
             return ""
         try:
@@ -330,11 +412,13 @@ class GraphService(GraphContextProvider):
                 clean = " ".join(str(term).split()).strip().lower()
                 if clean and clean not in terms:
                     terms.append(clean)
+            subject_user_id = user_id if scope.type == "group" else None
             seeds = await self._repository.search_seed_entities(
                 scope,
                 user_id,
                 terms,
                 limit=self._settings.max_seed_entities,
+                subject_user_id=subject_user_id,
             )
             if not seeds:
                 return ""
@@ -344,6 +428,7 @@ class GraphService(GraphContextProvider):
                     seeds,
                     max_hops=self._settings.max_hops,
                     max_edges=self._settings.max_edges,
+                    subject_user_id=subject_user_id,
                 ),
                 timeout=self._settings.query_timeout_seconds,
             )
@@ -358,6 +443,14 @@ class GraphService(GraphContextProvider):
         )
 
     async def run_pending_outbox(self, limit: int = 5) -> int:
+        """run_pending_outbox：实现M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            int。
+        """
         if not await self.ensure_ready():
             return 0
         processed = 0
@@ -407,11 +500,27 @@ class GraphService(GraphContextProvider):
         return processed
 
     async def run_pending(self, limit: int = 5) -> int:
+        """run_pending：实现M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            int。
+        """
         processed = await self.run_pending_extractions(limit=limit)
         processed += await self.run_pending_outbox(limit=limit)
         return processed
 
     async def wait_for_background_tasks(self, timeout: float | None = None) -> int:
+        """wait_for_background_tasks：实现M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索对应逻辑。
+
+        Args:
+            timeout: 参数。（float | None）
+
+        Returns:
+            int。
+        """
         async def _drain() -> int:
             total = 0
             while True:
@@ -425,4 +534,9 @@ class GraphService(GraphContextProvider):
         return await asyncio.wait_for(_drain(), timeout)
 
     async def aclose(self) -> None:
+        """aclose：实现M2 图谱编排：独立抽取队列、outbox 同步 worker、自动恢复与图检索对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._graph_store.close()

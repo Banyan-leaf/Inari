@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_tools_postgres
+# 文件：system/tests/integration/test_tools_postgres.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.persistence.postgres_tools, asyncpg, ports.memory, ports.tools, scripts.migrate, shared.db_settings, shared.tool_settings, units.ToolUnit.manager, unittest, uuid
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/integration/test_tools_postgres.py。"""
 from __future__ import annotations
 
 import unittest
@@ -14,7 +23,11 @@ from shared.tool_settings import ToolSettings
 from units.ToolUnit.manager import McpManager
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class ApprovalDemoTool:
+    """ApprovalDemoTool：test_tools_postgres。"""
     manifest = ToolManifest(
         name="write_demo",
         description="approval flow demo",
@@ -29,11 +42,26 @@ class ApprovalDemoTool:
     )
 
     async def execute(self, arguments, context) -> ToolResult:
+        """execute：实现test_tools_postgres对应逻辑。
+
+        Args:
+            arguments: 参数对象。
+            context: 调用上下文。
+
+        Returns:
+            ToolResult。
+        """
         return ToolResult(True, f"wrote:{arguments['text']}")
 
 
 class ToolRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
+    """ToolRepositoryIntegrationTest：测试用例集合。"""
     async def asyncSetUp(self) -> None:
+        """asyncSetUp：实现test_tools_postgres对应逻辑。
+
+        Returns:
+            None。
+        """
         pool = await asyncpg.create_pool(
             **PostgresSettings.from_env().connect_kwargs(), min_size=1, max_size=2
         )
@@ -55,6 +83,11 @@ class ToolRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
 
     async def asyncTearDown(self) -> None:
+        """asyncTearDown：实现test_tools_postgres对应逻辑。
+
+        Returns:
+            None。
+        """
         async with self.pool.acquire() as conn:
             await conn.execute(
                 "DELETE FROM tool_audit_logs WHERE scope_type=$1 AND scope_id=$2",
@@ -69,6 +102,7 @@ class ToolRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.pool.close()
 
     async def _approvals(self):
+        """_approvals：test_tools_postgres的内部辅助操作。"""
         return await self.pool.fetch(
             "SELECT id, status, decided_by_user_id FROM tool_approvals WHERE scope_type=$1 AND scope_id=$2 ORDER BY created_at",
             self.scope.type,
@@ -76,6 +110,7 @@ class ToolRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_approval_create_approve_consume_deny_and_expire(self) -> None:
+        """测试用例：test_approval_create_approve_consume_deny_and_expire。"""
         first = await self.manager.execute_tool_call(
             "write_demo", '{"text":"hello"}', self.context
         )

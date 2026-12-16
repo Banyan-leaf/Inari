@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · M3 工具循环、超时与审批配置
+# 文件：system/shared/tool_settings.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, os
+# 联动：被 composition.bootstrap, composition.runtime, core.tool_calling.runner, tests.integration.test_chat_flow, tests.integration.test_mcp_transport 等 导入
+# 层级：Shared — 配置与公共设施
 """M3 工具循环、超时与审批配置。"""
 
 from __future__ import annotations
@@ -6,7 +13,20 @@ from dataclasses import dataclass
 import os
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _env_int(name: str, default: int, minimum: int) -> int:
+    """_env_int：M3 工具循环、超时与审批配置的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（int）
+        minimum: 参数。（int）
+
+    Returns:
+        int。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -20,6 +40,16 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def _env_float(name: str, default: float, minimum: float) -> float:
+    """_env_float：M3 工具循环、超时与审批配置的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（float）
+        minimum: 参数。（float）
+
+    Returns:
+        float。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -33,6 +63,15 @@ def _env_float(name: str, default: float, minimum: float) -> float:
 
 
 def _env_bool(name: str, default: bool) -> bool:
+    """_env_bool：M3 工具循环、超时与审批配置的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（bool）
+
+    Returns:
+        bool。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -46,6 +85,7 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class ToolSettings:
+    """ToolSettings：M3 工具循环、超时与审批配置。"""
     enabled: bool = True
     max_tool_rounds: int = 3
     max_calls_per_round: int = 8
@@ -57,8 +97,16 @@ class ToolSettings:
     total_max_calls: int = 12
     rate_limit_per_minute: int = 30
     allowed_tools: frozenset[str] = frozenset()
+    router_enabled: bool = True
+    router_limit: int = 8
+    router_min_tools: int = 12
 
     def __post_init__(self) -> None:
+        """__post_init__：M3 工具循环、超时与审批配置的内部辅助操作。
+
+        Returns:
+            None。
+        """
         if self.max_tool_rounds < 1 or self.max_calls_per_round < 1:
             raise ValueError("tool round/call limits must be >= 1")
         if self.tool_timeout_seconds <= 0 or self.total_timeout_seconds <= 0:
@@ -73,9 +121,16 @@ class ToolSettings:
             raise ValueError("total_max_calls must be >= 1")
         if self.rate_limit_per_minute < 0:
             raise ValueError("rate_limit_per_minute must be >= 0")
+        if self.router_limit < 1 or self.router_min_tools < 1:
+            raise ValueError("router_limit/min_tools must be >= 1")
 
     @classmethod
     def from_env(cls) -> "ToolSettings":
+        """from_env：实现M3 工具循环、超时与审批配置对应逻辑。
+
+        Returns:
+            'ToolSettings'。
+        """
         return cls(
             enabled=_env_bool("TOOL_ENABLED", True),
             max_tool_rounds=_env_int("TOOL_MAX_ROUNDS", 3, minimum=1),
@@ -98,4 +153,7 @@ class ToolSettings:
                 for part in os.getenv("TOOL_ALLOWED_TOOLS", "").split(",")
                 if part.strip()
             ),
+            router_enabled=_env_bool("TOOL_ROUTER_ENABLED", True),
+            router_limit=_env_int("TOOL_ROUTER_LIMIT", 8, minimum=1),
+            router_min_tools=_env_int("TOOL_ROUTER_MIN_TOOLS", 12, minimum=1),
         )

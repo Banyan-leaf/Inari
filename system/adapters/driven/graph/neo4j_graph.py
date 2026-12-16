@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态
+# 文件：system/adapters/driven/graph/neo4j_graph.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：neo4j, ports.graph, ports.memory, shared.neo4j_settings, typing, uuid
+# 联动：被 composition.runtime, scripts.backfill_graph, scripts.rebuild_graph_projection, tests.integration.test_graph_flow 导入
+# 层级：Adapter — Driven / graph
 """Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态。"""
 
 from __future__ import annotations
@@ -12,8 +19,13 @@ from ports.memory import MemoryScope
 from shared.neo4j_settings import Neo4jSettings
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class Neo4jGraphStore:
+    """Neo4jGraphStore：Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态。"""
     def __init__(self, settings: Neo4jSettings) -> None:
+        """初始化实例。"""
         self._driver: AsyncDriver = AsyncGraphDatabase.driver(
             settings.uri,
             auth=(settings.user, settings.password),
@@ -23,13 +35,33 @@ class Neo4jGraphStore:
     async def _run(
         self, session: AsyncSession, query: str, **params: Any
     ) -> None:
+        """_run：Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态的内部辅助操作。
+
+        Args:
+            session: 参数。（AsyncSession）
+            query: 参数。（str）
+            params: 可变关键字参数。
+
+        Returns:
+            None。
+        """
         result = await session.run(query, **params)
         await result.consume()
 
     async def ping(self) -> None:
+        """ping：实现Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._driver.verify_connectivity()
 
     async def ensure_schema(self) -> None:
+        """ensure_schema：实现Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._driver.verify_connectivity()
         queries = (
             "CREATE CONSTRAINT entity_id_unique IF NOT EXISTS "
@@ -59,6 +91,19 @@ class Neo4jGraphStore:
         relations: Sequence[GraphRelation],
         about_entity_ids: Sequence[UUID],
     ) -> None:
+        """sync_memory：实现Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_id: 参数。（UUID）
+            memory_active: 参数。（bool）
+            entities: 参数。（Sequence[GraphEntity]）
+            relations: 参数。（Sequence[GraphRelation]）
+            about_entity_ids: 参数。（Sequence[UUID]）
+
+        Returns:
+            None。
+        """
         scope_key = str(scope)
         scope_params = {
             "scope": scope_key,
@@ -86,10 +131,12 @@ class Neo4jGraphStore:
                         e.aliases = $aliases,
                         e.confidence = $confidence,
                         e.is_active = true,
+                        e.subject_user_id = $subject_user_id,
                         e.updated_at = timestamp()
                     """,
                     id=str(entity.id),
                     properties=dict(entity.properties),
+                    subject_user_id=entity.subject_user_id,
                     name=entity.name,
                     entity_type=entity.entity_type,
                     aliases=list(entity.aliases),
@@ -149,8 +196,10 @@ class Neo4jGraphStore:
                         r.scope = $scope,
                         r.valid_from = $valid_from,
                         r.valid_to = $valid_to,
+                        r.subject_user_id = $subject_user_id,
                         r.updated_at = timestamp()
                     """,
+                    subject_user_id=relation.subject_user_id,
                     source_id=str(relation.source_entity_id),
                     target_id=str(relation.target_entity_id),
                     relation_id=str(relation.id),
@@ -174,7 +223,23 @@ class Neo4jGraphStore:
         seed_entity_ids: Sequence[UUID],
         max_hops: int = 2,
         max_edges: int = 15,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[GraphTriple]:
+        """query_neighbors：实现Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            seed_entity_ids: 参数。（Sequence[UUID]）
+            max_hops: 参数。（int）
+            max_edges: 参数。（int）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            list[GraphTriple]。
+        """
         if not seed_entity_ids or max_edges <= 0:
             return []
         if max_hops not in (1, 2):
@@ -183,10 +248,30 @@ class Neo4jGraphStore:
         query = f"""
             MATCH (seed:Entity {{scope: $scope}})
             WHERE seed.id IN $seed_ids
+              AND (
+                  $subject_user_id IS NULL
+                  OR seed.subject_user_id = $subject_user_id
+                  OR ($include_shared AND seed.subject_user_id IS NULL)
+              )
             MATCH path = (seed)-[:REL*1..{max_hops}]-(:Entity {{scope: $scope}})
             UNWIND relationships(path) AS rel
             WITH DISTINCT rel, startNode(rel) AS s, endNode(rel) AS t
             WHERE s.scope = $scope AND t.scope = $scope
+              AND (
+                  $subject_user_id IS NULL
+                  OR s.subject_user_id = $subject_user_id
+                  OR ($include_shared AND s.subject_user_id IS NULL)
+              )
+              AND (
+                  $subject_user_id IS NULL
+                  OR t.subject_user_id = $subject_user_id
+                  OR ($include_shared AND t.subject_user_id IS NULL)
+              )
+              AND (
+                  $subject_user_id IS NULL
+                  OR rel.subject_user_id = $subject_user_id
+                  OR ($include_shared AND rel.subject_user_id IS NULL)
+              )
             RETURN s.id AS source_id,
                    s.name AS source_name,
                    s.entity_type AS source_type,
@@ -204,6 +289,8 @@ class Neo4jGraphStore:
                 scope=scope_key,
                 seed_ids=[str(entity_id) for entity_id in seed_entity_ids],
                 max_edges=max_edges,
+                subject_user_id=subject_user_id,
+                include_shared=include_shared,
             )
             rows = await result.data()
         triples: list[GraphTriple] = []
@@ -238,4 +325,9 @@ class Neo4jGraphStore:
             )
 
     async def close(self) -> None:
+        """close：实现Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._driver.close()

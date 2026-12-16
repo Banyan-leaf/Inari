@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · 按 PG 真相源重建 Neo4j 图投影
+# 文件：system/scripts/rebuild_graph_projection.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.ai.deepseek, adapters.driven.graph.neo4j_graph, adapters.driven.persistence.postgres_graph, adapters.driven.persistence.postgres_memory, argparse, asyncio, asyncpg 等
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """按 PG 真相源重建 Neo4j 图投影。
 
 默认模式：清空目标 scope 的 Neo4j 投影，重置/重排 outbox，并为无 outbox 的
@@ -35,7 +41,15 @@ from units.GraphUnit.extraction import GraphExtractor  # noqa: E402
 from units.GraphUnit.service import GraphService  # noqa: E402
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def parse_args() -> argparse.Namespace:
+    """parse_args：实现按 PG 真相源重建 Neo4j 图投影对应逻辑。
+
+    Returns:
+        argparse.Namespace。
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scope-type", choices=("group", "private"))
     parser.add_argument("--scope-id")
@@ -48,6 +62,15 @@ def parse_args() -> argparse.Namespace:
 
 
 async def target_scopes(pool: asyncpg.Pool, args: argparse.Namespace) -> list[MemoryScope]:
+    """target_scopes：实现按 PG 真相源重建 Neo4j 图投影对应逻辑。
+
+    Args:
+        pool: 数据库连接池。（asyncpg.Pool）
+        args: 参数。（argparse.Namespace）
+
+    Returns:
+        list[MemoryScope]。
+    """
     if args.scope_type:
         return [MemoryScope(type=args.scope_type, id=args.scope_id)]
     rows = await pool.fetch(
@@ -65,6 +88,11 @@ async def target_scopes(pool: asyncpg.Pool, args: argparse.Namespace) -> list[Me
 
 
 async def main() -> int:
+    """main：实现按 PG 真相源重建 Neo4j 图投影对应逻辑。
+
+    Returns:
+        int。
+    """
     args = parse_args()
     pg = PostgresSettings.from_env()
     pool = await asyncpg.create_pool(**pg.connect_kwargs(), min_size=1, max_size=2)

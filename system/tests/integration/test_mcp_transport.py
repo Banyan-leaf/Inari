@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_mcp_transport
+# 文件：system/tests/integration/test_mcp_transport.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.mcp.client, httpx, json, pathlib, ports.memory, shared.mcp_settings, shared.tool_settings, sys, units.ToolUnit.external, units.ToolUnit.manager, unittest
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/integration/test_mcp_transport.py。"""
 from __future__ import annotations
 
 import json
@@ -15,8 +24,13 @@ from units.ToolUnit.external import ExternalMcpTool
 from units.ToolUnit.manager import McpManager
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class McpTransportTest(unittest.IsolatedAsyncioTestCase):
+    """McpTransportTest：测试用例集合。"""
     async def test_stdio_discover_call_and_risk_mapping(self) -> None:
+        """测试用例：test_stdio_discover_call_and_risk_mapping。"""
         server = Path(__file__).with_name("mock_mcp_server.py")
         config = McpServerConfig(
             name="mock",
@@ -68,6 +82,7 @@ class McpTransportTest(unittest.IsolatedAsyncioTestCase):
             await client.close()
 
     async def test_http_json_and_sse_with_session_header(self) -> None:
+        """测试用例：test_http_json_and_sse_with_session_header。"""
         seen = {"headers": [], "methods": []}
 
         def handler(request: httpx.Request) -> httpx.Response:

@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · 断点并发下载并导入 NapCat 固定版本镜像归档
+# 文件：system/scripts/fetch_napcat_image.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：concurrent.futures, hashlib, os, pathlib, subprocess, sys, time, urllib.request
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """断点并发下载并导入 NapCat 固定版本镜像归档。
 
 用法：python3 system/scripts/fetch_napcat_image.py
@@ -32,13 +38,31 @@ WORKERS = 16
 CHUNK_BYTES = 4 * 1024 * 1024
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def remote_size() -> int:
+    """remote_size：实现断点并发下载并导入 NapCat 固定版本镜像归档对应逻辑。
+
+    Returns:
+        int。
+    """
     req = urllib.request.Request(TAR_URL, method="HEAD", headers={"User-Agent": "inari-local"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return int(resp.headers["Content-Length"])
 
 
 def download_chunk(start: int, end: int, fd: int) -> int:
+    """download_chunk：实现断点并发下载并导入 NapCat 固定版本镜像归档对应逻辑。
+
+    Args:
+        start: 参数。（int）
+        end: 参数。（int）
+        fd: 参数。（int）
+
+    Returns:
+        int。
+    """
     last_error: Exception | None = None
     for attempt in range(1, 5):
         try:
@@ -65,6 +89,11 @@ def download_chunk(start: int, end: int, fd: int) -> int:
 
 
 def main() -> int:
+    """main：实现断点并发下载并导入 NapCat 固定版本镜像归档对应逻辑。
+
+    Returns:
+        int。
+    """
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if not OUT_PATH.exists():
         OUT_PATH.write_bytes(b"")

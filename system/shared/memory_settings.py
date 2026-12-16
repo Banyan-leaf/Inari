@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 记忆检索与上下文注入参数，全部允许环境变量覆盖
+# 文件：system/shared/memory_settings.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, os
+# 联动：被 composition.bootstrap, composition.runtime, core.context.memory_builder, core.context.pipeline, scripts.eval_memory, tests.integration.test_chat_flow 等 导入
+# 层级：Shared — 配置与公共设施
 """记忆检索与上下文注入参数，全部允许环境变量覆盖。"""
 
 from __future__ import annotations
@@ -6,7 +13,20 @@ from dataclasses import dataclass
 import os
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    """_env_int：记忆检索与上下文注入参数，全部允许环境变量覆盖的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（int）
+        minimum: 参数。（int）
+
+    Returns:
+        int。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -20,6 +40,15 @@ def _env_int(name: str, default: int, minimum: int = 1) -> int:
 
 
 def _env_bool(name: str, default: bool) -> bool:
+    """_env_bool：记忆检索与上下文注入参数，全部允许环境变量覆盖的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（bool）
+
+    Returns:
+        bool。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -33,6 +62,7 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class MemorySettings:
+    """MemorySettings：记忆检索与上下文注入参数，全部允许环境变量覆盖。"""
     top_k: int = 5
     candidate_limit: int = 20
     rrf_k: int = 60
@@ -46,6 +76,11 @@ class MemorySettings:
     summary_every_messages: int = 6
 
     def __post_init__(self) -> None:
+        """__post_init__：记忆检索与上下文注入参数，全部允许环境变量覆盖的内部辅助操作。
+
+        Returns:
+            None。
+        """
         if self.top_k < 1:
             raise ValueError("top_k must be >= 1")
         if self.candidate_limit < self.top_k:
@@ -65,6 +100,11 @@ class MemorySettings:
 
     @classmethod
     def from_env(cls) -> "MemorySettings":
+        """from_env：实现记忆检索与上下文注入参数，全部允许环境变量覆盖对应逻辑。
+
+        Returns:
+            'MemorySettings'。
+        """
         return cls(
             top_k=_env_int("MEMORY_TOP_K", 5),
             candidate_limit=_env_int("MEMORY_CANDIDATE_LIMIT", 20),

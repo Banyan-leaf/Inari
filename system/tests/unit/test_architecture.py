@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_architecture
+# 文件：system/tests/unit/test_architecture.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：ast, core.router.models, pathlib, unittest
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/unit/test_architecture.py。"""
 from __future__ import annotations
 
 import ast
@@ -17,7 +26,18 @@ FORBIDDEN = {
 }
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _area(path: Path) -> str | None:
+    """_area：test_architecture的内部辅助操作。
+
+    Args:
+        path: 参数。（Path）
+
+    Returns:
+        str | None。
+    """
     relative = path.relative_to(SYSTEM_ROOT).as_posix()
     for prefix in sorted(FORBIDDEN, key=len, reverse=True):
         if relative == prefix or relative.startswith(prefix + "/"):
@@ -26,6 +46,14 @@ def _area(path: Path) -> str | None:
 
 
 def _imported_modules(path: Path) -> list[tuple[int, str]]:
+    """_imported_modules：test_architecture的内部辅助操作。
+
+    Args:
+        path: 参数。（Path）
+
+    Returns:
+        list[tuple[int, str]]。
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     modules: list[tuple[int, str]] = []
     for node in ast.walk(tree):
@@ -40,7 +68,9 @@ def _imported_modules(path: Path) -> list[tuple[int, str]]:
 
 
 class ArchitectureBoundaryTest(unittest.TestCase):
+    """ArchitectureBoundaryTest：测试用例集合。"""
     def test_no_cross_layer_imports(self) -> None:
+        """测试用例：test_no_cross_layer_imports。"""
         violations: list[str] = []
         for path in sorted(SYSTEM_ROOT.rglob("*.py")):
             if "tests" in path.relative_to(SYSTEM_ROOT).parts or "__pycache__" in path.parts:
@@ -58,7 +88,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
 
 
 class DawnSysResponsibilityContractTest(unittest.TestCase):
+    """DawnSysResponsibilityContractTest：测试用例集合。"""
     def test_restored_dawnsys_packages_exist(self) -> None:
+        """测试用例：test_restored_dawnsys_packages_exist。"""
         required = [
             "core/router",
             "core/utils",
@@ -72,6 +104,7 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
             self.assertTrue(package.exists(), f"missing DawnSys-aligned package: {relative}")
 
     def test_core_is_protocol_independent(self) -> None:
+        """测试用例：test_core_is_protocol_independent。"""
         forbidden = {"nonebot", "asyncpg", "neo4j", "httpx", "fastapi", "adapters", "composition", "units"}
         violations: list[str] = []
         for path in sorted((SYSTEM_ROOT / "core").rglob("*.py")):
@@ -83,6 +116,7 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
         self.assertEqual(violations, [], "core must stay protocol-independent:\n" + "\n".join(violations))
 
     def test_onebot_handler_is_protocol_adapter(self) -> None:
+        """测试用例：test_onebot_handler_is_protocol_adapter。"""
         source = (
             SYSTEM_ROOT / "adapters/driving/onebot/handlers.py"
         ).read_text(encoding="utf-8")
@@ -92,6 +126,7 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
         self.assertIn("router.route", source)
 
     def test_chat_service_delegates_context_and_dialog(self) -> None:
+        """测试用例：test_chat_service_delegates_context_and_dialog。"""
         source = (
             SYSTEM_ROOT / "units/ChatUnit/service.py"
         ).read_text(encoding="utf-8")
@@ -101,6 +136,7 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
         self.assertNotIn("_safe_retrieve", source)
 
     def test_chat_service_delegates_llm_calls(self) -> None:
+        """测试用例：test_chat_service_delegates_llm_calls。"""
         source = (
             SYSTEM_ROOT / "units/ChatUnit/service.py"
         ).read_text(encoding="utf-8")
@@ -110,6 +146,7 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
         self.assertNotIn("self._llm.chat", source)
 
     def test_onebot_handler_uses_injected_chat_module(self) -> None:
+        """测试用例：test_onebot_handler_uses_injected_chat_module。"""
         source = (
             SYSTEM_ROOT / "adapters/driving/onebot/handlers.py"
         ).read_text(encoding="utf-8")
@@ -122,7 +159,17 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
             "scheduler implementation must live in units/SchedulerUnit",
         )
 
+    def test_dialog_builder_has_identity_context(self) -> None:
+        """测试用例：test_dialog_builder_has_identity_context。"""
+        source = (
+            SYSTEM_ROOT / "core/dialog/builder.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("current_speaker", source)
+        self.assertIn("ActorIdentity", source)
+        self.assertIn("clean_display_name", source)
+
     def test_route_contract_is_protocol_agnostic(self) -> None:
+        """测试用例：test_route_contract_is_protocol_agnostic。"""
         from core.router.models import InboundRoute, RouteDecision
 
         route = InboundRoute(scope="private:1", user_id="1", text="hello")

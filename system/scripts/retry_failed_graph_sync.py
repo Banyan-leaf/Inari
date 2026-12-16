@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · 把达到最大重试次数的 failed 图抽取任务和图 outbox 重置为 pending
+# 文件：system/scripts/retry_failed_graph_sync.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, asyncpg, pathlib, shared.db_settings, sys
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """把达到最大重试次数的 failed 图抽取任务和图 outbox 重置为 pending。"""
 
 from __future__ import annotations
@@ -16,7 +22,18 @@ if str(SYSTEM_ROOT) not in sys.path:
 from shared.db_settings import PostgresSettings  # noqa: E402
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _count(status: str) -> int:
+    """_count：把达到最大重试次数的 failed 图抽取任务和图 outbox 重置为 pending的内部辅助操作。
+
+    Args:
+        status: 参数。（str）
+
+    Returns:
+        int。
+    """
     try:
         return int(status.rsplit(" ", 1)[-1])
     except (ValueError, IndexError):
@@ -24,6 +41,11 @@ def _count(status: str) -> int:
 
 
 async def main() -> int:
+    """main：实现把达到最大重试次数的 failed 图抽取任务和图 outbox 重置为 pending对应逻辑。
+
+    Returns:
+        int。
+    """
     conn = await asyncpg.connect(**PostgresSettings.from_env().connect_kwargs())
     try:
         outbox_status = await conn.execute(

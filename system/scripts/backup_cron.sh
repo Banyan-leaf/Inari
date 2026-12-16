@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Cron/systemd entry point for Inari backups.
-# Example crontab (daily 03:30 Asia/Shanghai):
-#   30 3 * * * /mnt/d/Projects/projects/Inari/scripts/backup_cron.sh
+# Inari · 备份定时入口（cron/systemd）
+# 文件：system/scripts/backup_cron.sh
+# 版本：随 Inari 仓库统一管理
+# 依赖：bash, flock, backup.sh
+# 联动：调用 system/scripts/backup.sh；写入 docker/data/backups/backup-cron.log
+# 层级：L4 — 辅助脚本
+# 示例 crontab（Asia/Shanghai 每日 03:30）：
+#   30 3 * * * /mnt/d/Projects/projects/Inari/system/scripts/backup_cron.sh
 set -Eeuo pipefail
 
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 LOG_DIR="$ROOT/docker/data/backups"
 mkdir -p "$LOG_DIR"
@@ -21,7 +27,7 @@ fi
 
 echo "$(date -Is) backup starting" >> "$LOG"
 set +e
-./scripts/backup.sh >> "$LOG" 2>&1
+"$SCRIPT_DIR/backup.sh" >> "$LOG" 2>&1
 rc=$?
 set -e
 if [ "$rc" -eq 0 ]; then

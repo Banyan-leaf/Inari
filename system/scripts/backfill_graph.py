@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · 为已有活跃记忆补齐 M2 图谱（无 graph_outbox 的记忆）
+# 文件：system/scripts/backfill_graph.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.ai.deepseek, adapters.driven.graph.neo4j_graph, adapters.driven.persistence.postgres_graph, adapters.driven.persistence.postgres_memory, argparse, asyncio, asyncpg 等
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """为已有活跃记忆补齐 M2 图谱（无 graph_outbox 的记忆）。
 
 默认会调用 utility 模型和 Neo4j；先运行 --dry-run 查看待补数量。
@@ -32,7 +38,15 @@ from units.GraphUnit.extraction import GraphExtractor  # noqa: E402
 from units.GraphUnit.service import GraphService  # noqa: E402
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def parse_args() -> argparse.Namespace:
+    """parse_args：实现为已有活跃记忆补齐 M2 图谱（无 graph_outbox 的记忆）对应逻辑。
+
+    Returns:
+        argparse.Namespace。
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--batch-size", type=int, default=5)
@@ -43,6 +57,14 @@ def parse_args() -> argparse.Namespace:
 
 
 async def missing_groups(pool: asyncpg.Pool) -> list[asyncpg.Record]:
+    """missing_groups：实现为已有活跃记忆补齐 M2 图谱（无 graph_outbox 的记忆）对应逻辑。
+
+    Args:
+        pool: 数据库连接池。（asyncpg.Pool）
+
+    Returns:
+        list[asyncpg.Record]。
+    """
     return await pool.fetch(
         """
         SELECT DISTINCT m.scope_type, m.scope_id, m.subject_user_id
@@ -57,6 +79,11 @@ async def missing_groups(pool: asyncpg.Pool) -> list[asyncpg.Record]:
 
 
 async def main() -> int:
+    """main：实现为已有活跃记忆补齐 M2 图谱（无 graph_outbox 的记忆）对应逻辑。
+
+    Returns:
+        int。
+    """
     args = parse_args()
     pg = PostgresSettings.from_env()
     ds = DeepSeekSettings.from_env()

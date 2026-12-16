@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · LLM 端口：ChatUnit/MemoryUnit 只依赖这里的抽象
+# 文件：system/ports/llm.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, typing
+# 联动：被 adapters.driven.ai.deepseek, core.dialog.builder, core.tool_calling.runner, ports.db.tools, scripts.eval_memory, tests.integration.test_chat_flow, tests.unit.test_graph 等 导入
+# 层级：L0 — Ports
 """LLM 端口：ChatUnit/MemoryUnit 只依赖这里的抽象。"""
 
 from __future__ import annotations
@@ -8,8 +15,12 @@ from typing import Any, Literal, Protocol, Sequence
 ModelRole = Literal["chat", "utility"]
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 @dataclass(frozen=True, slots=True)
 class LlmToolCall:
+    """LlmToolCall：LLM 端口：ChatUnit/MemoryUnit 只依赖这里的抽象。"""
     id: str
     name: str
     arguments: str
@@ -17,6 +28,7 @@ class LlmToolCall:
 
 @dataclass(frozen=True, slots=True)
 class LlmToolSpec:
+    """LlmToolSpec：LLM 端口：ChatUnit/MemoryUnit 只依赖这里的抽象。"""
     name: str
     description: str
     parameters: dict[str, Any]
@@ -24,6 +36,7 @@ class LlmToolSpec:
 
 @dataclass(frozen=True, slots=True)
 class LlmMessage:
+    """LlmMessage：LLM 端口：ChatUnit/MemoryUnit 只依赖这里的抽象。"""
     role: str
     content: str
     tool_calls: tuple[LlmToolCall, ...] = ()
@@ -32,6 +45,7 @@ class LlmMessage:
 
 @dataclass(frozen=True, slots=True)
 class LlmResponse:
+    """LlmResponse：LLM 端口：ChatUnit/MemoryUnit 只依赖这里的抽象。"""
     text: str
     model: str
     prompt_tokens: int
@@ -48,6 +62,7 @@ class LlmError(RuntimeError):
 
 
 class LlmClient(Protocol):
+    """LlmClient：LLM 端口：ChatUnit/MemoryUnit 只依赖这里的抽象的端口/协议接口。"""
     async def chat(
         self,
         messages: Sequence[LlmMessage],

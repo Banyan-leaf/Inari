@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · 把达到最大重试次数的 failed turn_jobs 重置为 pending，交给运行中的 worker 重新处理
+# 文件：system/scripts/retry_failed_jobs.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, asyncpg, pathlib, shared.db_settings, sys
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """把达到最大重试次数的 failed turn_jobs 重置为 pending，交给运行中的 worker 重新处理。"""
 
 from __future__ import annotations
@@ -16,7 +22,15 @@ if str(SYSTEM_ROOT) not in sys.path:
 from shared.db_settings import PostgresSettings  # noqa: E402
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 async def main() -> int:
+    """main：实现把达到最大重试次数的 failed turn_jobs 重置为 pending，交给运行中的 worker 重新处理对应逻辑。
+
+    Returns:
+        int。
+    """
     settings = PostgresSettings.from_env()
     conn = await asyncpg.connect(**settings.connect_kwargs())
     try:

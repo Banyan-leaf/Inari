@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · PostgreSQL 图记忆真相源：实体/关系/证据与 outbox
+# 文件：system/adapters/driven/persistence/postgres_graph.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncpg, json, ports.graph, ports.memory, shared.graph_normalize, typing, uuid
+# 联动：被 composition.runtime, scripts.backfill_graph, scripts.rebuild_graph_projection, tests.integration.test_graph_flow 导入
+# 层级：Adapter — Driven / persistence
 """PostgreSQL 图记忆真相源：实体/关系/证据与 outbox。"""
 
 from __future__ import annotations
@@ -22,11 +29,30 @@ from ports.memory import MemoryScope
 from shared.graph_normalize import normalize_entity_name
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _jsonb(value: dict[str, Any] | None) -> str:
+    """_jsonb：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        value: 参数。（dict[str, Any] | None）
+
+    Returns:
+        str。
+    """
     return json.dumps(value or {}, ensure_ascii=False, sort_keys=True)
 
 
 def _loads_json(value: Any) -> dict[str, Any]:
+    """_loads_json：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        value: 参数。（Any）
+
+    Returns:
+        dict[str, Any]。
+    """
     if isinstance(value, dict):
         return value
     if isinstance(value, str) and value:
@@ -37,10 +63,26 @@ def _loads_json(value: Any) -> dict[str, Any]:
 
 
 def _scope_from_row(row: asyncpg.Record) -> MemoryScope:
+    """_scope_from_row：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        MemoryScope。
+    """
     return MemoryScope(type=row["scope_type"], id=row["scope_id"])
 
 
 def _row_to_entity(row: asyncpg.Record) -> GraphEntity:
+    """_row_to_entity：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        GraphEntity。
+    """
     return GraphEntity(
         id=row["id"],
         scope=_scope_from_row(row),
@@ -53,10 +95,19 @@ def _row_to_entity(row: asyncpg.Record) -> GraphEntity:
         is_active=bool(row["is_active"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        subject_user_id=row["subject_user_id"],
     )
 
 
 def _row_to_relation(row: asyncpg.Record) -> GraphRelation:
+    """_row_to_relation：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        GraphRelation。
+    """
     return GraphRelation(
         id=row["id"],
         scope=_scope_from_row(row),
@@ -71,14 +122,31 @@ def _row_to_relation(row: asyncpg.Record) -> GraphRelation:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         review_status=str(row["review_status"] or "active"),
+        subject_user_id=row["subject_user_id"],
     )
 
 
 def _clamp(value: float) -> float:
+    """_clamp：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        value: 参数。（float）
+
+    Returns:
+        float。
+    """
     return min(1.0, max(0.0, float(value)))
 
 
 def _updated_count(status: str) -> int:
+    """_updated_count：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        status: 参数。（str）
+
+    Returns:
+        int。
+    """
     try:
         return int(status.rsplit(" ", 1)[-1])
     except (ValueError, IndexError):
@@ -86,6 +154,16 @@ def _updated_count(status: str) -> int:
 
 
 def _merge_unique(first: Sequence[str], second: Sequence[str], limit: int = 30) -> list[str]:
+    """_merge_unique：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+    Args:
+        first: 参数。（Sequence[str]）
+        second: 参数。（Sequence[str]）
+        limit: 参数。（int）
+
+    Returns:
+        list[str]。
+    """
     result: list[str] = []
     seen: set[str] = set()
     for value in (*first, *second):
@@ -100,7 +178,9 @@ def _merge_unique(first: Sequence[str], second: Sequence[str], limit: int = 30) 
 
 
 class PostgresGraphRepository:
+    """PostgresGraphRepository：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox。"""
     def __init__(self, pool: asyncpg.Pool, *, default_max_attempts: int = 5) -> None:
+        """初始化实例。"""
         self._pool = pool
         self._default_max_attempts = max(1, int(default_max_attempts))
 
@@ -109,7 +189,19 @@ class PostgresGraphRepository:
         conn: asyncpg.Connection,
         scope: MemoryScope,
         candidate: GraphEntityCandidate,
+        subject_user_id: str | None = None,
     ) -> UUID:
+        """_upsert_entity：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+        Args:
+            conn: 参数。（asyncpg.Connection）
+            scope: 记忆作用域。（MemoryScope）
+            candidate: 参数。（GraphEntityCandidate）
+            subject_user_id: 参数。（str | None）
+
+        Returns:
+            UUID。
+        """
         normalized = normalize_entity_name(candidate.name)
         if not normalized:
             raise ValueError("entity name must not be empty after normalization")
@@ -130,6 +222,7 @@ class PostgresGraphRepository:
               AND scope_id = $2
               AND entity_type = $3
               AND is_active
+              AND subject_user_id IS NOT DISTINCT FROM $5
               AND (
                   normalized_key = ANY($4::text[])
                   OR alias_keys && $4::text[]
@@ -141,6 +234,7 @@ class PostgresGraphRepository:
             scope.id,
             candidate.entity_type,
             search_keys,
+            subject_user_id,
         )
         if existing is not None:
             merged_names = _merge_unique(tuple(existing["aliases"] or ()), names)
@@ -169,9 +263,9 @@ class PostgresGraphRepository:
             """
             INSERT INTO graph_entities
                 (id, scope_type, scope_id, entity_type, name, normalized_key,
-                 aliases, alias_keys, properties, confidence)
-            VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], $9::jsonb, $10)
-            ON CONFLICT (scope_type, scope_id, entity_type, normalized_key)
+                 aliases, alias_keys, properties, confidence, subject_user_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8::text[], $9::jsonb, $10, $11)
+            ON CONFLICT (scope_type, scope_id, entity_type, normalized_key, subject_user_id)
             DO UPDATE SET
                 aliases = EXCLUDED.aliases,
                 alias_keys = EXCLUDED.alias_keys,
@@ -190,6 +284,7 @@ class PostgresGraphRepository:
             alias_keys,
             _jsonb(candidate.properties),
             _clamp(candidate.confidence),
+            subject_user_id,
         )
         return row["id"]
 
@@ -201,7 +296,21 @@ class PostgresGraphRepository:
         relations: Sequence[GraphRelationCandidate],
         links: Sequence[GraphMemoryLink],
         memory_ids: Sequence[UUID],
+        subject_user_id: str | None = None,
     ) -> None:
+        """save_graph：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            entities: 参数。（Sequence[GraphEntityCandidate]）
+            relations: 参数。（Sequence[GraphRelationCandidate]）
+            links: 参数。（Sequence[GraphMemoryLink]）
+            memory_ids: 参数。（Sequence[UUID]）
+            subject_user_id: 参数。（str | None）
+
+        Returns:
+            None。
+        """
         memory_ids = list(dict.fromkeys(memory_ids))
         if not memory_ids:
             return
@@ -211,7 +320,7 @@ class PostgresGraphRepository:
                 entity_ids: dict[str, UUID] = {}
                 for candidate in entities:
                     entity_ids[candidate.key] = await self._upsert_entity(
-                        conn, scope, candidate
+                        conn, scope, candidate, subject_user_id
                     )
 
                 for link in links:
@@ -244,13 +353,14 @@ class PostgresGraphRepository:
                         INSERT INTO graph_relations
                             (id, scope_type, scope_id, source_entity_id, target_entity_id,
                              relation_type, confidence, source_memory_id, is_active,
-                             review_status, valid_to)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, $9, NULL)
+                             review_status, valid_to, subject_user_id)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, $9, NULL, $10)
                         ON CONFLICT (scope_type, scope_id, source_entity_id,
                                      target_entity_id, relation_type)
                         DO UPDATE SET
                             confidence = GREATEST(graph_relations.confidence, EXCLUDED.confidence),
                             source_memory_id = EXCLUDED.source_memory_id,
+                            subject_user_id = EXCLUDED.subject_user_id,
                             review_status = CASE
                                 WHEN EXCLUDED.review_status = 'active' THEN 'active'
                                 WHEN graph_relations.review_status = 'active' THEN 'active'
@@ -268,6 +378,7 @@ class PostgresGraphRepository:
                         _clamp(relation.confidence),
                         relation.memory_id,
                         "active" if relation.is_active else "pending",
+                        subject_user_id,
                     )
                     relation_id = relation_row["id"]
                     await conn.execute(
@@ -314,6 +425,15 @@ class PostgresGraphRepository:
     async def memory_ids_without_outbox(
         self, scope: MemoryScope, memory_ids: Sequence[UUID]
     ) -> list[UUID]:
+        """memory_ids_without_outbox：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_ids: 参数。（Sequence[UUID]）
+
+        Returns:
+            list[UUID]。
+        """
         ids = list(dict.fromkeys(memory_ids))
         if not ids:
             return []
@@ -339,6 +459,15 @@ class PostgresGraphRepository:
     async def _refresh_relation(
         self, conn: asyncpg.Connection, relation_id: UUID
     ) -> None:
+        """_refresh_relation：PostgreSQL 图记忆真相源：实体/关系/证据与 outbox的内部辅助操作。
+
+        Args:
+            conn: 参数。（asyncpg.Connection）
+            relation_id: 参数。（UUID）
+
+        Returns:
+            None。
+        """
         await conn.execute(
             """
             UPDATE graph_relations r
@@ -370,6 +499,18 @@ class PostgresGraphRepository:
         request_id: str | None = None,
         max_attempts: int = 5,
     ) -> int:
+        """enqueue_graph_extraction：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            memory_ids: 参数。（Sequence[UUID]）
+            request_id: 参数。（str | None）
+            max_attempts: 参数。（int）
+
+        Returns:
+            int。
+        """
         ids = list(dict.fromkeys(memory_ids))
         if not ids:
             return 0
@@ -407,6 +548,11 @@ class PostgresGraphRepository:
         return _updated_count(status)
 
     async def claim_graph_extract_job(self) -> GraphExtractJob | None:
+        """claim_graph_extract_job：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Returns:
+            GraphExtractJob | None。
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 row = await conn.fetchrow(
@@ -438,6 +584,14 @@ class PostgresGraphRepository:
                 )
 
     async def mark_graph_extract_job_done(self, job_id: int) -> bool:
+        """mark_graph_extract_job_done：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            job_id: 参数。（int）
+
+        Returns:
+            bool。
+        """
         status = await self._pool.execute(
             """
             UPDATE graph_extract_jobs
@@ -451,6 +605,16 @@ class PostgresGraphRepository:
     async def fail_graph_extract_job(
         self, job_id: int, error_type: str, retry_delay_seconds: int
     ) -> str | None:
+        """fail_graph_extract_job：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            job_id: 参数。（int）
+            error_type: 参数。（str）
+            retry_delay_seconds: 参数。（int）
+
+        Returns:
+            str | None。
+        """
         row = await self._pool.fetchrow(
             """
             UPDATE graph_extract_jobs
@@ -472,6 +636,11 @@ class PostgresGraphRepository:
         return str(row["status"]) if row is not None else None
 
     async def requeue_graph_extract_processing(self) -> int:
+        """requeue_graph_extract_processing：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Returns:
+            int。
+        """
         status = await self._pool.execute(
             """
             UPDATE graph_extract_jobs
@@ -482,6 +651,11 @@ class PostgresGraphRepository:
         return _updated_count(status)
 
     async def requeue_failed_graph_outbox(self) -> int:
+        """requeue_failed_graph_outbox：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Returns:
+            int。
+        """
         status = await self._pool.execute(
             """
             UPDATE graph_outbox
@@ -498,6 +672,15 @@ class PostgresGraphRepository:
     async def list_entities(
         self, scope: MemoryScope, limit: int = 100
     ) -> list[GraphEntity]:
+        """list_entities：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            limit: 参数。（int）
+
+        Returns:
+            list[GraphEntity]。
+        """
         if limit <= 0:
             return []
         rows = await self._pool.fetch(
@@ -519,6 +702,16 @@ class PostgresGraphRepository:
         limit: int = 100,
         include_inactive: bool = False,
     ) -> list[GraphRelation]:
+        """list_relations：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            limit: 参数。（int）
+            include_inactive: 参数。（bool）
+
+        Returns:
+            list[GraphRelation]。
+        """
         if limit <= 0:
             return []
         rows = await self._pool.fetch(
@@ -537,6 +730,14 @@ class PostgresGraphRepository:
         return [_row_to_relation(row) for row in rows]
 
     async def list_pending_relations(self, limit: int = 50) -> list[dict]:
+        """list_pending_relations：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            list[dict]。
+        """
         limit = max(1, min(200, limit))
         rows = await self._pool.fetch(
             """
@@ -579,6 +780,16 @@ class PostgresGraphRepository:
     async def review_relation(
         self, relation_id: UUID, *, approve: bool, reviewer: str
     ) -> bool:
+        """review_relation：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            relation_id: 参数。（UUID）
+            approve: 参数。（bool）
+            reviewer: 参数。（str）
+
+        Returns:
+            bool。
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 relation = await conn.fetchrow(
@@ -649,6 +860,11 @@ class PostgresGraphRepository:
         return True
 
     async def claim_graph_outbox(self) -> GraphOutboxJob | None:
+        """claim_graph_outbox：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Returns:
+            GraphOutboxJob | None。
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 row = await conn.fetchrow(
@@ -679,6 +895,15 @@ class PostgresGraphRepository:
     async def get_memory_graph_data(
         self, scope: MemoryScope, memory_id: UUID
     ) -> MemoryGraphData:
+        """get_memory_graph_data：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_id: 参数。（UUID）
+
+        Returns:
+            MemoryGraphData。
+        """
         active = await self._pool.fetchval(
             """
             SELECT is_active FROM memories
@@ -764,6 +989,14 @@ class PostgresGraphRepository:
         )
 
     async def mark_graph_outbox_done(self, job_id: int) -> bool:
+        """mark_graph_outbox_done：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            job_id: 参数。（int）
+
+        Returns:
+            bool。
+        """
         status = await self._pool.execute(
             """
             UPDATE graph_outbox
@@ -777,6 +1010,16 @@ class PostgresGraphRepository:
     async def fail_graph_outbox(
         self, job_id: int, error_type: str, retry_delay_seconds: int
     ) -> str | None:
+        """fail_graph_outbox：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            job_id: 参数。（int）
+            error_type: 参数。（str）
+            retry_delay_seconds: 参数。（int）
+
+        Returns:
+            str | None。
+        """
         row = await self._pool.fetchrow(
             """
             UPDATE graph_outbox
@@ -798,6 +1041,11 @@ class PostgresGraphRepository:
         return str(row["status"]) if row is not None else None
 
     async def requeue_graph_outbox_processing(self) -> int:
+        """requeue_graph_outbox_processing：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Returns:
+            int。
+        """
         status = await self._pool.execute(
             """
             UPDATE graph_outbox
@@ -816,25 +1064,50 @@ class PostgresGraphRepository:
         user_id: str,
         terms: Sequence[str],
         limit: int = 5,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[UUID]:
+        """search_seed_entities：实现PostgreSQL 图记忆真相源：实体/关系/证据与 outbox对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            terms: 参数。（Sequence[str]）
+            limit: 参数。（int）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            list[UUID]。
+        """
         if limit <= 0:
             return []
         result: list[UUID] = []
         seen: set[UUID] = set()
-
+        # user entity seed
+        user_args: list[Any] = [scope.type, scope.id, str(user_id)]
+        if subject_user_id is not None:
+            user_args.append(subject_user_id)
+            placeholder = f"${len(user_args)}"
+            if include_shared:
+                user_filter = f" AND (subject_user_id = {placeholder} OR subject_user_id IS NULL)"
+            else:
+                user_filter = f" AND subject_user_id = {placeholder}"
+        else:
+            user_filter = ""
         user_entity = await self._pool.fetchval(
-            """
+            f"""
             SELECT id FROM graph_entities
             WHERE scope_type = $1
               AND scope_id = $2
               AND entity_type = 'Person'
               AND is_active
               AND properties->>'user_id' = $3
+              {user_filter}
             LIMIT 1
             """,
-            scope.type,
-            scope.id,
-            str(user_id),
+            *user_args,
         )
         if user_entity is not None:
             result.append(user_entity)
@@ -848,14 +1121,27 @@ class PostgresGraphRepository:
             )
         )
         if normalized_terms and len(result) < limit:
+            term_args: list[Any] = [scope.type, scope.id, normalized_terms]
+            if subject_user_id is not None:
+                term_args.append(subject_user_id)
+                placeholder = f"${len(term_args)}"
+                if include_shared:
+                    term_filter = f" AND (e.subject_user_id = {placeholder} OR e.subject_user_id IS NULL)"
+                else:
+                    term_filter = f" AND e.subject_user_id = {placeholder}"
+            else:
+                term_filter = ""
+            limit_placeholder = f"${len(term_args) + 1}"
+            term_args.append(limit)
             rows = await self._pool.fetch(
-                """
+                f"""
                 SELECT e.id
                 FROM graph_entities e
                 CROSS JOIN unnest($3::text[]) AS term(value)
                 WHERE e.scope_type = $1
                   AND e.scope_id = $2
                   AND e.is_active
+                  {term_filter}
                   AND (
                       position(term.value in e.normalized_key) > 0
                       OR EXISTS (
@@ -865,12 +1151,9 @@ class PostgresGraphRepository:
                   )
                 GROUP BY e.id
                 ORDER BY max(e.confidence) DESC, max(e.updated_at) DESC
-                LIMIT $4
+                LIMIT {limit_placeholder}
                 """,
-                scope.type,
-                scope.id,
-                normalized_terms,
-                limit,
+                *term_args,
             )
             for row in rows:
                 entity_id = row["id"]

@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · LLM 工具调用循环（轮次/调用上限、工具执行、结果回填）
+# 文件：system/core/tool_calling/runner.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：ports.chat, ports.llm, ports.memory, ports.tools, shared.tool_settings, time, typing
+# 联动：被 units.ChatUnit.service 导入
+# 层级：L1 — 协议无关内核
 """LLM 工具调用循环（轮次/调用上限、工具执行、结果回填）。"""
 
 from __future__ import annotations
@@ -12,6 +19,9 @@ from shared.tool_settings import ToolSettings
 from ports.tools import ToolContext, ToolManager
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 async def run_tool_loop(
     *,
     messages: list[LlmMessage],
@@ -24,6 +34,22 @@ async def run_tool_loop(
     complete_with_retry: Callable[..., Awaitable[tuple[LlmResponse | None, int, str | None]]],
     log_usage: Callable[..., Awaitable[None]],
 ) -> tuple[LlmResponse | None, int, str | None, list[str]]:
+    """run_tool_loop：实现LLM 工具调用循环（轮次/调用上限、工具执行、结果回填）对应逻辑。
+
+    Args:
+        messages: 消息列表。（list[LlmMessage]）
+        tool_specs: 参数。（list[LlmToolSpec]）
+        scope: 记忆作用域。（MemoryScope）
+        request: 标准化请求对象。（ChatRequest）
+        request_id: 参数。（str）
+        tool_manager: 参数。（ToolManager | None）
+        tool_settings: 参数。（ToolSettings）
+        complete_with_retry: 参数。（Callable[..., Awaitable[tuple[LlmResponse | None, int, str | None]]]）
+        log_usage: 参数。（Callable[..., Awaitable[None]]）
+
+    Returns:
+        tuple[LlmResponse | None, int, str | None, list[str]]。
+    """
     started = time.perf_counter()
     manager = tool_manager
     if manager is None:

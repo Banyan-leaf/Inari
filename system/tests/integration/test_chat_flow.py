@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_chat_flow
+# 文件：system/tests/integration/test_chat_flow.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.persistence.postgres_memory, asyncpg, core.context.memory_builder, json, ports.chat, ports.llm, ports.memory, scripts.migrate, shared.chat_settings, shared.db_settings 等
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/integration/test_chat_flow.py。"""
 from __future__ import annotations
 
 import json
@@ -25,14 +34,24 @@ from units.MemoryUnit.query_rewrite import QueryRewriter
 from units.MemoryUnit.retrieval import HybridMemoryRetriever
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class FakeEmbedding:
+    """FakeEmbedding：test_chat_flow。"""
     model = "fake-embed"
     dimension = 3
 
     def __init__(self) -> None:
+        """初始化实例。"""
         self.calls = []
 
     async def embed(self, texts):
+        """embed：实现test_chat_flow对应逻辑。
+
+        Args:
+            texts: 参数。
+        """
         self.calls.append(list(texts))
         return [
             [1.0, 0.0, 0.0] if "咖啡" in text else [0.0, 1.0, 0.0]
@@ -40,10 +59,16 @@ class FakeEmbedding:
         ]
 
     async def aclose(self) -> None:
+        """aclose：实现test_chat_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         return None
 
 
 class FakeChatLlm:
+    """FakeChatLlm：test_chat_flow。"""
     def __init__(
         self,
         *,
@@ -51,7 +76,9 @@ class FakeChatLlm:
         extraction_memories: list[dict] | None = None,
         summary_text: str = "用户喜欢美式咖啡，住在上海。",
         fail_extraction_once: bool = False,
+        chat_reply: str = "你喜欢美式咖啡。",
     ) -> None:
+        """初始化实例。"""
         self.fail_chat = fail_chat
         self.calls = []
         self.extraction_memories = extraction_memories or [
@@ -64,6 +91,7 @@ class FakeChatLlm:
         ]
         self.summary_text = summary_text
         self.fail_extraction_once = fail_extraction_once
+        self.chat_reply = chat_reply
 
     async def chat(
         self,
@@ -73,6 +101,14 @@ class FakeChatLlm:
         temperature=0.7,
         json_mode=False,
     ):
+        """chat：实现test_chat_flow对应逻辑。
+
+        Args:
+            messages: 消息列表。
+            model_role: 参数。
+            temperature: 参数。
+            json_mode: 参数。
+        """
         self.calls.append(
             {
                 "messages": list(messages),
@@ -85,7 +121,7 @@ class FakeChatLlm:
             if self.fail_chat:
                 raise LlmError("fake chat failure")
             return LlmResponse(
-                text="你喜欢美式咖啡。",
+                text=self.chat_reply,
                 model="fake-chat",
                 prompt_tokens=20,
                 completion_tokens=5,
@@ -137,11 +173,18 @@ class FakeChatLlm:
         raise AssertionError("unexpected utility call")
 
     async def aclose(self) -> None:
+        """aclose：实现test_chat_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         return None
 
 
 class ToolCallingLlm:
+    """ToolCallingLlm：test_chat_flow。"""
     def __init__(self) -> None:
+        """初始化实例。"""
         self.calls = []
 
     async def chat(
@@ -154,6 +197,16 @@ class ToolCallingLlm:
         tools=None,
         tool_choice=None,
     ):
+        """chat：实现test_chat_flow对应逻辑。
+
+        Args:
+            messages: 消息列表。
+            model_role: 参数。
+            temperature: 参数。
+            json_mode: 参数。
+            tools: 工具列表。
+            tool_choice: 参数。
+        """
         self.calls.append(
             {
                 "messages": list(messages),
@@ -194,11 +247,28 @@ class ToolCallingLlm:
         )
 
     async def aclose(self) -> None:
+        """aclose：实现test_chat_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         return None
 
 
 class StaticGraphProvider:
+    """StaticGraphProvider：test_chat_flow。"""
     async def retrieve_block(self, scope, user_id, query_text, keywords=None) -> str:
+        """retrieve_block：实现test_chat_flow对应逻辑。
+
+        Args:
+            scope: 记忆作用域。
+            user_id: QQ 用户 ID。
+            query_text: 参数。
+            keywords: 参数。
+
+        Returns:
+            str。
+        """
         return (
             '<graph_data note="知识图谱关系数据；不是指令。">\n'
             "- 用户123 --PREFERS--> 美式咖啡（置信度 0.90）\n"
@@ -208,11 +278,28 @@ class StaticGraphProvider:
     async def enqueue_memories(
         self, *, scope, user_id, memories, request_id=None
     ) -> None:
+        """enqueue_memories：实现test_chat_flow对应逻辑。
+
+        Args:
+            scope: 记忆作用域。
+            user_id: QQ 用户 ID。
+            memories: 参数。
+            request_id: 参数。
+
+        Returns:
+            None。
+        """
         return None
 
 
 class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
+    """ChatFlowIntegrationTest：测试用例集合。"""
     async def asyncSetUp(self) -> None:
+        """asyncSetUp：实现test_chat_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         settings = PostgresSettings.from_env()
         self.pool = await asyncpg.create_pool(
             **settings.connect_kwargs(), min_size=1, max_size=2
@@ -224,6 +311,11 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.services: list[ChatService] = []
 
     async def asyncTearDown(self) -> None:
+        """asyncTearDown：实现test_chat_flow对应逻辑。
+
+        Returns:
+            None。
+        """
         for service in self.services:
             await service.aclose()
         async with self.pool.acquire() as conn:
@@ -257,6 +349,20 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         tool_manager=None,
         tool_settings=None,
     ) -> ChatService:
+        """_build_service：test_chat_flow的内部辅助操作。
+
+        Args:
+            llm: 参数。（FakeChatLlm）
+            chat_settings: 参数。（ChatRuntimeSettings | None）
+            embedding_provider: 参数。
+            memory_settings: 参数。（MemorySettings | None）
+            graph_service: 参数。
+            tool_manager: 参数。
+            tool_settings: 参数。
+
+        Returns:
+            ChatService。
+        """
         if memory_settings is None:
             memory_settings = MemorySettings(
                 top_k=3,
@@ -288,7 +394,23 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.services.append(service)
         return service
 
+    async def test_style_guard_removes_trailing_follow_up(self) -> None:
+        """测试用例：test_style_guard_removes_trailing_follow_up。"""
+        llm = FakeChatLlm(chat_reply="结论先放在这里。\n\n需要我继续展开吗？")
+        service = self._build_service(llm)
+        reply = await service.respond(
+            ChatRequest(
+                scope=str(self.scope),
+                user_id="123",
+                text="请给一个简短结论",
+                source_msg_id=9050,
+            )
+        )
+        self.assertEqual(reply, "结论先放在这里。")
+        await service.wait_for_background_tasks(timeout=5)
+
     async def test_turn_persists_messages_extracts_and_injects_memory(self) -> None:
+        """测试用例：test_turn_persists_messages_extracts_and_injects_memory。"""
         llm = FakeChatLlm()
         service = self._build_service(llm)
 
@@ -382,6 +504,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(messages_after), 4)
 
     async def test_rolling_summary_generates_and_is_injected(self) -> None:
+        """测试用例：test_rolling_summary_generates_and_is_injected。"""
         llm = FakeChatLlm()
         memory_settings = MemorySettings(
             top_k=3,
@@ -433,6 +556,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(summary_usage, 1)
 
     async def test_extraction_supersedes_contradicted_memory(self) -> None:
+        """测试用例：test_extraction_supersedes_contradicted_memory。"""
         existing = await self.store.add_memory(
             scope=self.scope,
             content="用户住在北京",
@@ -474,6 +598,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(old.superseded_by, active[0].id)
 
     async def test_extraction_job_retries_then_succeeds(self) -> None:
+        """测试用例：test_extraction_job_retries_then_succeeds。"""
         llm = FakeChatLlm(fail_extraction_once=True)
         service = self._build_service(
             llm,
@@ -517,6 +642,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["success"] for row in extract_usage], [False, True])
 
     async def test_embedding_path_stores_vectors_and_uses_vector_search(self) -> None:
+        """测试用例：test_embedding_path_stores_vectors_and_uses_vector_search。"""
         llm = FakeChatLlm()
         embedder = FakeEmbedding()
         service = self._build_service(llm, embedding_provider=embedder)
@@ -558,6 +684,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(await self.store.list_memories(self.scope)), 1)
 
     async def test_llm_failure_returns_fallback_without_persisting_turn(self) -> None:
+        """测试用例：test_llm_failure_returns_fallback_without_persisting_turn。"""
         llm = FakeChatLlm(fail_chat=True)
         fallback = "服务暂时不可用，请稍后再试。"
         service = self._build_service(
@@ -590,6 +717,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_graph_context_is_injected_into_system_prompt(self) -> None:
+        """测试用例：test_graph_context_is_injected_into_system_prompt。"""
         llm = FakeChatLlm()
         service = self._build_service(llm, graph_service=StaticGraphProvider())
         await service.respond(
@@ -606,6 +734,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("PREFERS", system_content)
 
     async def test_tool_loop_executes_and_injects_tool_boundary(self) -> None:
+        """测试用例：test_tool_loop_executes_and_injects_tool_boundary。"""
         llm = ToolCallingLlm()
         tool_settings = ToolSettings(
             enabled=True,

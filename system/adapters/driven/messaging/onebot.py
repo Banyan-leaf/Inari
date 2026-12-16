@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · OneBot v11 消息发送适配器
+# 文件：system/adapters/driven/messaging/onebot.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：core.utils.text, logging, nonebot, ports.memory, typing
+# 联动：被 composition.runtime, tests.unit.test_admin_runtime 导入
+# 层级：Adapter — Driven / messaging
 """OneBot v11 消息发送适配器。"""
 
 from __future__ import annotations
@@ -11,11 +18,25 @@ from ports.memory import MemoryScope
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class OneBotMessenger:
+    """OneBotMessenger：OneBot v11 消息发送适配器。"""
     def __init__(self, bots_provider: Callable[[], dict] | None = None) -> None:
+        """初始化实例。"""
         self._bots_provider = bots_provider
 
     async def send_to_scope(self, scope: str, text: str) -> bool:
+        """send_to_scope：实现OneBot v11 消息发送适配器对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（str）
+            text: 文本内容。（str）
+
+        Returns:
+            bool。
+        """
         try:
             parsed = MemoryScope.parse(scope)
             target_id = int(parsed.id)

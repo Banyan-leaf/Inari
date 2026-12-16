@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 指代改写：用便宜模型把当前消息改写成独立检索查询与关键词
+# 文件：system/units/MemoryUnit/query_rewrite.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：logging, ports.context, ports.llm, ports.memory, shared.json_parse, time, typing
+# 联动：被 composition.runtime, tests.integration.test_chat_flow, tests.unit.test_llm_and_extraction, units.ChatUnit.service 导入
+# 层级：L2 — 业务单元
 """指代改写：用便宜模型把当前消息改写成独立检索查询与关键词。"""
 
 from __future__ import annotations
@@ -14,8 +21,13 @@ from shared.json_parse import parse_json_object
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class QueryRewriter:
+    """QueryRewriter：指代改写：用便宜模型把当前消息改写成独立检索查询与关键词。"""
     def __init__(self, llm: LlmClient, system_prompt: str) -> None:
+        """初始化实例。"""
         self._llm = llm
         self._system_prompt = system_prompt
 
@@ -24,6 +36,15 @@ class QueryRewriter:
         current_text: str,
         history: Sequence[StoredMessage],
     ) -> RewrittenQuery:
+        """rewrite：实现指代改写：用便宜模型把当前消息改写成独立检索查询与关键词对应逻辑。
+
+        Args:
+            current_text: 参数。（str）
+            history: 参数。（Sequence[StoredMessage]）
+
+        Returns:
+            RewrittenQuery。
+        """
         fallback = RewrittenQuery(query=current_text.strip(), keywords=())
         if not current_text.strip():
             return fallback

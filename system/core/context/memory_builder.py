@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 把检索结果渲染成带边界的上下文注入块，并执行 token/字符预算
+# 文件：system/core/context/memory_builder.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：core.utils.tokens, dataclasses, ports.memory, shared.memory_settings, typing, uuid
+# 联动：被 composition.runtime, scripts.eval_memory, tests.integration.test_chat_flow, tests.unit.test_memory_retrieval, units.ChatUnit.service 导入
+# 层级：L1 — 协议无关内核
 """把检索结果渲染成带边界的上下文注入块，并执行 token/字符预算。"""
 
 from __future__ import annotations
@@ -16,11 +23,31 @@ MEMORY_BOUNDARY_NOTE = (
 )
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _single_line(text: str) -> str:
+    """_single_line：把检索结果渲染成带边界的上下文注入块，并执行 token/字符预算的内部辅助操作。
+
+    Args:
+        text: 文本内容。（str）
+
+    Returns:
+        str。
+    """
     return " ".join(text.split())
 
 
 def _truncate(text: str, limit: int) -> str:
+    """_truncate：把检索结果渲染成带边界的上下文注入块，并执行 token/字符预算的内部辅助操作。
+
+    Args:
+        text: 文本内容。（str）
+        limit: 参数。（int）
+
+    Returns:
+        str。
+    """
     if len(text) <= limit:
         return text
     if limit <= 1:
@@ -30,6 +57,7 @@ def _truncate(text: str, limit: int) -> str:
 
 @dataclass(frozen=True, slots=True)
 class ContextBundle:
+    """ContextBundle：把检索结果渲染成带边界的上下文注入块，并执行 token/字符预算。"""
     recent_messages: tuple[StoredMessage, ...]
     memories: tuple[HybridMemoryHit, ...]
     summary: str | None
@@ -42,6 +70,7 @@ class MemoryContextBuilder:
     """按优先级填充记忆，超过预算时停止追加，不截断已选条目。"""
 
     def __init__(self, settings: MemorySettings) -> None:
+        """初始化实例。"""
         self._settings = settings
 
     def build(
@@ -49,7 +78,19 @@ class MemoryContextBuilder:
         recent_messages: Sequence[StoredMessage],
         hits: Sequence[HybridMemoryHit],
         summary: str | None = None,
+        current_user_id: str | None = None,
     ) -> ContextBundle:
+        """build：实现把检索结果渲染成带边界的上下文注入块，并执行 token/字符预算对应逻辑。
+
+        Args:
+            recent_messages: 参数。（Sequence[StoredMessage]）
+            hits: 参数。（Sequence[HybridMemoryHit]）
+            summary: 参数。（str | None）
+            current_user_id: 参数。（str | None）
+
+        Returns:
+            ContextBundle。
+        """
         settings = self._settings
         if settings.recent_messages:
             recent = tuple(recent_messages[-settings.recent_messages :])
@@ -65,7 +106,15 @@ class MemoryContextBuilder:
             if len(selected) >= settings.top_k:
                 break
             content = _truncate(_single_line(hit.memory.content), settings.memory_max_chars)
-            line = f"- ({hit.memory.kind}) {content}"
+            owner = ""
+            if current_user_id is not None:
+                if hit.memory.subject_user_id is None:
+                    owner = ", shared"
+                elif hit.memory.subject_user_id == current_user_id:
+                    owner = ", self"
+                else:
+                    owner = ", other"
+            line = f"- ({hit.memory.kind}{owner}) {content}"
             line_chars = len(line) + 1
             line_tokens = estimate_tokens(line)
             if used_chars + line_chars > settings.max_memory_block_chars:

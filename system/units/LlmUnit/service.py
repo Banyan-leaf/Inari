@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · LLM 应用单元：聊天调用、重试、utility 调用与 usage 记录
+# 文件：system/units/LlmUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, core.dialog.style_guard, logging, ports.llm, ports.memory, shared.chat_settings, time
+# 联动：被 composition.runtime, tests.unit.test_llm_unit, units.ChatUnit.service 导入
+# 层级：L2 — 业务单元
 """LLM 应用单元：聊天调用、重试、utility 调用与 usage 记录。"""
 
 from __future__ import annotations
@@ -6,6 +13,7 @@ import asyncio
 import logging
 import time
 
+from core.dialog.style_guard import STYLE_REWRITE_PROMPT
 from ports.llm import LlmClient, LlmMessage, LlmResponse, LlmToolSpec
 from ports.memory import LlmUsageRecord, MemoryScope, MemoryStore
 from shared.chat_settings import ChatRuntimeSettings
@@ -13,7 +21,11 @@ from shared.chat_settings import ChatRuntimeSettings
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class LlmService:
+    """LlmService：LLM 应用单元：聊天调用、重试、utility 调用与 usage 记录。"""
     def __init__(
         self,
         *,
@@ -21,6 +33,7 @@ class LlmService:
         store: MemoryStore,
         chat_settings: ChatRuntimeSettings,
     ) -> None:
+        """初始化实例。"""
         self._llm = llm
         self._store = store
         self._chat_settings = chat_settings
@@ -31,6 +44,15 @@ class LlmService:
         *,
         tools: list[LlmToolSpec] | None = None,
     ) -> tuple[LlmResponse | None, int, str | None]:
+        """complete_chat：实现LLM 应用单元：聊天调用、重试、utility 调用与 usage 记录对应逻辑。
+
+        Args:
+            messages: 消息列表。（list[LlmMessage]）
+            tools: 工具列表。（list[LlmToolSpec] | None）
+
+        Returns:
+            tuple[LlmResponse | None, int, str | None]。
+        """
         attempts = self._chat_settings.retry_attempts
         started = time.perf_counter()
         last_error_type: str | None = None
@@ -59,6 +81,15 @@ class LlmService:
         *,
         temperature: float = 0.2,
     ) -> tuple[LlmResponse | None, int, str | None]:
+        """complete_utility：实现LLM 应用单元：聊天调用、重试、utility 调用与 usage 记录对应逻辑。
+
+        Args:
+            messages: 消息列表。（list[LlmMessage]）
+            temperature: 参数。（float）
+
+        Returns:
+            tuple[LlmResponse | None, int, str | None]。
+        """
         started = time.perf_counter()
         try:
             response = await self._llm.chat(
@@ -68,6 +99,28 @@ class LlmService:
         except Exception as exc:  # noqa: BLE001
             logger.warning("utility LLM call failed: %s", type(exc).__name__)
             return None, int((time.perf_counter() - started) * 1000), type(exc).__name__
+
+    async def rewrite_style(
+        self, text: str
+    ) -> tuple[LlmResponse | None, int, str | None]:
+        """rewrite_style：实现LLM 应用单元：聊天调用、重试、utility 调用与 usage 记录对应逻辑。
+
+        Args:
+            text: 文本内容。（str）
+
+        Returns:
+            tuple[LlmResponse | None, int, str | None]。
+        """
+        messages = [
+            LlmMessage(role="system", content=STYLE_REWRITE_PROMPT),
+            LlmMessage(role="user", content=f"<draft>\n{text}\n</draft>"),
+        ]
+        response, latency_ms, error_type = await self.complete_utility(
+            messages, temperature=0.0
+        )
+        if response is None or not response.text.strip():
+            return None, latency_ms, error_type or "EmptyStyleRewrite"
+        return response, latency_ms, None
 
     async def log_usage(
         self,
@@ -80,6 +133,20 @@ class LlmService:
         success: bool = True,
         error_type: str | None = None,
     ) -> None:
+        """log_usage：实现LLM 应用单元：聊天调用、重试、utility 调用与 usage 记录对应逻辑。
+
+        Args:
+            request_id: 参数。（str | None）
+            scope: 记忆作用域。（MemoryScope）
+            stage: 参数。（str）
+            response: 模型响应。（LlmResponse | None）
+            latency_ms: 参数。（int）
+            success: 参数。（bool）
+            error_type: 参数。（str | None）
+
+        Returns:
+            None。
+        """
         record = LlmUsageRecord(
             request_id=request_id,
             scope=scope,

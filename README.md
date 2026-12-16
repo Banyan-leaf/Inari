@@ -33,7 +33,7 @@ DawnSys 对齐规划与最终状态见 [docs/architecture/dawnsys-alignment.md](
 - `ports/db`：数据库端口定义，顶层 `ports/*` 兼容导出
 - `test_architecture.py`：依赖方向与职责守卫
 
-验收基线：81 项单元测试、25 项集成测试、M4 `overall_ok=True`、QQ 私聊/群聊冒烟通过。
+验收基线：88 项单元测试、28 项集成测试、M4 `overall_ok=True`、QQ 私聊/群聊与双用户群聊隔离冒烟通过。
 
 - 入口：`system/composition/bootstrap.py`，生命周期在 `system/composition/runtime.py`。
 - 单元：`ChatUnit`、`MemoryUnit`、`GraphUnit`、`ToolUnit`、`McpUnit`（MCP 生命周期/配置）、`PermissionUnit`（scope 策略）、`AuditUnit`（工具/管理审计）、`AdminUnit`（管理台应用服务）。
@@ -155,18 +155,19 @@ docker compose ps
 - 模型与思考：聊天、指代改写、记忆抽取统一使用 `deepseek-flash`；请求设置 `thinking: {"type":"enabled"}` + `reasoning_effort: "low"`。
 - 不设置 `max_tokens` 物理上限；回复长度只由系统提示词约束（默认约 80–200 个汉字、最多两个短段，用户要求详细时可放宽）。
 - 助手回复的思考内容保存到 `messages.reasoning_content`，抽取记忆时模型的思考内容保存到 `memories.reasoning_content`；思考内容不注入上下文、不回显给 QQ 用户。
-- 对话链路：最近消息 → 指代改写 → 记忆检索 → 上下文注入 → DeepSeek 回复 → 消息落库 → 检索日志 → 持久化后台任务（滚动摘要 + 记忆抽取）。
+- 对话链路：最近消息 → 指代改写 → 记忆检索 → 上下文注入 → DeepSeek 回复 → 消息落库 → 检索日志 → 持久化后台任务（滚动摘要 + 记忆抽取）。群聊上下文会带当前发送者 QQ/群名片，历史 user 消息带发送者 QQ 标签。
 - 滚动摘要：每积累 `SUMMARY_UPDATE_EVERY_MESSAGES` 条新消息（默认 6）更新一次，写入摘要游标并作为上下文兜底。
 - 记忆治理：抽取模型可输出 `supersedes`，把被新事实否定/取代的旧记忆置为失效并记录 `superseded_by`；精确重复内容跳过。
 - 可靠抽取：每轮落库后写 `turn_jobs`，worker 领取处理；失败按 `EXTRACTION_RETRY_BASE_SECONDS` 指数退避，达到 `EXTRACTION_MAX_ATTEMPTS` 后标记 failed，可用补偿脚本重排。
 - 用量日志：`llm_usage_logs` 记录 chat/rewrite/extract/summary 四阶段的模型、token、思考 token、耗时与 request_id；`retrieval_logs.request_id` 用于串联。
-- 记忆按 `group:<id>` / `private:<id>` 隔离；所有 SQL 均带 scope。
+- 记忆按 `group:<id>` / `private:<id>` 隔离；所有 SQL 均带 scope。群聊自动检索和精确查重额外按当前发送者 QQ（`subject_user_id`）过滤，并保留 `subject_user_id IS NULL` 的群共享记忆。
+- 用户档案：`user_profiles` 保存 QQ 昵称，`group_member_profiles` 保存群名片/群昵称；QQ 号仍是身份主键。群聊显示名优先级为群名片 > QQ 昵称 > QQ号。命令 `/whoami` 查看当前识别身份、群名片和记忆归属。
 - 检索：pgvector 向量候选 + jieba/pg_trgm 关键词候选，RRF 融合取 `MEMORY_TOP_K`。当前已配置 SiliconFlow `BAAI/bge-m3`（1024 维），并有 1024 维表达式 HNSW 索引 `memories_embedding_1024_hnsw_idx`；Embedding 不可用时自动走关键词单路。
 - 向量维护：[reindex_embeddings.py] 支持干跑、强制重嵌入、按 scope 回填，并按当前维度创建 HNSW 索引。
 - 触发节流：群聊同用户 @ 防抖默认 1.5 秒（仅保留最后一条）、用户冷却默认 10 秒、单群同时只处理 1 个生成（`CHAT_DEBOUNCE_SECONDS` / `CHAT_COOLDOWN_SECONDS` / `CHAT_GROUP_SERIALIZE`）；命令绕过节流。
 - 记忆评测：[eval_memory.py] 对比混合检索与全量摘要基线；当前 5 题结果 1.00 vs 1.00，平均 prompt token 146 vs 229（下降 36.2%），无跨 scope 泄漏。
 - 上下文注入带 `<memory_data note="...">` 边界，并受 `MEMORY_MAX_BLOCK_CHARS` / `MEMORY_MAX_TOKENS` 预算约束。
-- LLM 调用失败会按 `LLM_RETRY_ATTEMPTS` 重试，仍失败则返回 `CHAT_FALLBACK_REPLY`，不写入半轮消息。
+- 文风守卫：系统提示词加入反模板化规则；`core/dialog/style_guard.py` 检测对比模板句、套话、Markdown 格式、结尾追问/客套，确定性清理尾部追问与泛化收尾。判定需要改写时可调用一次 utility 文风编辑（`STYLE_GUARD_ENABLED` / `STYLE_REWRITE_ENABLED`），并写入 `style.guard` 事件与 `style_rewrite` 用量阶段；人格配置中的固定句尾强迫规则已改为按场景自然使用。- LLM 调用失败会按 `LLM_RETRY_ATTEMPTS` 重试，仍失败则返回 `CHAT_FALLBACK_REPLY`，不写入半轮消息。
 - Embedding 使用独立 OpenAI 兼容端点：`EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1`、`EMBEDDING_MODEL=BAAI/bge-m3`、`EMBEDDING_DIM=1024`；查询和抽取写入均已启用向量。DeepSeek 本身不提供 Embeddings。
 - 记忆参数模板见 `.env.example` 的 `MEMORY_*`、`CHAT_*`、`LLM_*` 与 `EMBEDDING_*` 段（摘要/重试配置见 `SUMMARY_*`、`EXTRACTION_*`、`JOB_POLL_SECONDS`）。
 - `/memory` 在群里只展示当前用户自己的记忆；`/forget me` 在群里只失效当前用户记忆，私聊中清理该私聊 scope；`/forget-all` 仅 `SUPERUSERS` 可用。
@@ -174,7 +175,8 @@ docker compose ps
 ## M2 图谱记忆
 
 - 每轮记忆抽取后，由 utility 模型从新写入/待补记忆抽取实体与关系；实体类型为 `Person / Group / Topic / Project / Event`，关系类型为 `PREFERS / OWNS / LIVES_IN / WORKS_AS / MEMBER_OF / PART_OF / RELATES_TO / CAUSED / KNOWS / LOCATED_IN`。
-- 当前用户统一映射为 `Person` 实体（按 QQ `user_id` 区分，名称 `用户<QQ>`，别名“用户/我”）；其他实体在 scope + 类型内按归一化名称和别名合并，低置信度关系标记为不活跃。
+- 当前用户统一映射为 `Person` 实体（按 QQ `user_id` 区分，名称 `用户<QQ>`，别名“用户/我”）；其他实体在 scope + 类型 + 用户归属（`subject_user_id`）内按归一化名称和别名合并，低置信度关系标记为不活跃。
+- 图谱归属：记忆的 `subject_user_id` 写入实体/关系（NULL 表示群共享）；群聊检索只取当前 QQ 的私有图谱 + 群共享图谱，实体/关系按 Neo4j 投影属性过滤。迁移 `0021_graph_ownership` 会按记忆证据回填旧图谱归属。
 - PG 是图真相源：`graph_entities`、`memory_entities`、`graph_relations`、`graph_relation_evidence`、`graph_outbox`、`graph_extract_jobs`（迁移 `0006_graph` / `0007_graph_p1`）；Neo4j 只保存可重建的 `:Entity`、`:Memory`、`:REL` 与 `:ABOUT` 投影。
 - 图抽取使用独立持久化队列 `graph_extract_jobs`，与回合任务解耦；抽取失败按独立重试策略恢复，不拖垮记忆落库。
 - 关系证据表 `graph_relation_evidence` 支持同一关系由多条记忆共同支撑；只有最后一条有效证据失效时关系才停用。
@@ -192,6 +194,9 @@ docker compose ps
 - 内置只读工具：`get_current_time`、`echo_text`、`count_my_memories`。
 - 外部 MCP server：支持 stdio 与 HTTP(JSON/SSE) 传输、initialize、tools/list、tools/call；通过 `MCP_SERVERS_FILE`（JSON 文件）或 `MCP_SERVERS_JSON` 配置，工具名自动加 `mcp_<server>_<tool>` 前缀；MCP 工具的 `readOnlyHint`/`destructiveHint` 映射到风险等级，未知工具默认 `write` 并需要审批。
 - 工具参数用 JSON Schema 校验；工具结果以 `<tool_result ...>` 数据边界回填给模型，明确声明“不是指令”。
+- 工具元数据：`ToolManifest` 支持 `category`、`tags`、`when_to_use`、`when_not_to_use`、`returns`、`examples` 和结构化 `description_formatted`；模型看到的是结构化用途/适用场景/参数/返回/示例，而不是源码注释。`system/config/tool_metadata.json` 可按精确工具名或通配符为 MCP 工具提供中文覆盖（不覆盖权限和风险）。
+- 工具路由：可见工具超过 `TOOL_ROUTER_MIN_TOOLS`（默认 12）时，`ToolRouter` 按当前/近期用户消息和工具描述/标签/适用场景选出最多 `TOOL_ROUTER_LIMIT`（默认 8）个候选再交给 LLM；`TOOL_ROUTER_ENABLED=false` 可关闭。
+- 管理台工具页展示分类、标签、说明、适用/不适用场景、返回、示例、参数 schema 和 `metadata_warnings`，便于发现空描述或无效 schema。
 - 风险分级：`risk=read` 自动执行；`write`/`dangerous` 仅管理员可见/可执行，并需要审批；`dangerous` 仅管理员私聊可用，默认审批有效期 60 秒（`TOOL_DANGEROUS_APPROVAL_TIMEOUT_SECONDS`），审批需要一次性 6 位确认码；显式 `requires_approval=True` 同样需要审批。
 - 审批流：首次调用生成 `tool_approvals` 待审批记录并返回审批编号；管理员用 `/approve <编号>` 或 `/deny <编号>` 处理，`/approvals` 查看当前会话待审批列表；批准后处理器自动重新发起原始请求，并把最终回复发送到原群/私聊（无法续跑时退化为重新发起相同请求）；超管用 `/approvals` 查看全局待审批列表（含 scope）；审批有效期 `TOOL_APPROVAL_TIMEOUT_SECONDS=300`，过期自动标记 `expired`。
 - 审批决策动作会写入 `tool_audit_logs`；`tool_approvals` 记录决策人、时间、原始请求文本与管理员标记。
@@ -207,8 +212,8 @@ docker compose ps
 - 工具策略：`tool_policies` 支持 global/group/private/user 四层，deny 优先，可配置强制审批和每分钟限流；写类工具仅管理员可见且执行前再次拒绝非管理员。
 - 工具开关持久化在 `tool_settings`；记忆删除走软删除并触发图谱 outbox；管理操作写入 `admin_audit_logs`。配置快照保存在 `config_snapshots`，包含模型名、工具/MCP 参数、脱敏 MCP 列表、数据库 MCP server 配置、工具开关与策略；不保存 Token/密码/API Key。控制台支持快照 diff 与回滚工具开关、策略、数据库 MCP server 配置（环境来源 MCP、模型、提示词不覆盖）。
 - Web 端批准的审批会调用与 QQ `/approve` 相同的自动续跑链路；最终回复通过已连接 OneBot Bot 发回原 scope。
-- 备份脚本：`scripts/backup.sh` 生成 PostgreSQL `pg_dump -Fc`、Neo4j 离线 `neo4j-admin database dump`、`.env` 快照与 SHA256 校验，输出到 `docker/data/backups/<timestamp>/`；保留最近 7 份 + 4 个 ISO 周快照。
-- 恢复脚本：`scripts/restore.sh <backup_dir> --drill` 使用临时 PG 库和临时 Neo4j volume 做非破坏演练；生产恢复使用 `RESTORE_CONFIRM=YES scripts/restore.sh <backup_dir> --yes`，会停止 nonebot/Neo4j 并覆盖数据库。
+- 备份脚本：`system/scripts/backup.sh` 生成 PostgreSQL `pg_dump -Fc`、Neo4j 离线 `neo4j-admin database dump`、`.env` 快照与 SHA256 校验，输出到 `docker/data/backups/<timestamp>/`；保留最近 7 份 + 4 个 ISO 周快照。
+- 恢复脚本：`system/scripts/restore.sh <backup_dir> --drill` 使用临时 PG 库和临时 Neo4j volume 做非破坏演练；生产恢复使用 `RESTORE_CONFIRM=YES system/scripts/restore.sh <backup_dir> --yes`，会停止 nonebot/Neo4j 并覆盖数据库。
 - `.env` 备份含真实的密钥/Token，备份目录应限制访问；恢复不会自动覆盖当前 `.env`。
 - 验收评测：`system/scripts/eval_m4.py --run-tests` 汇总 PG 迁移/表/索引/插件、Neo4j APOC/索引、记忆评测摘要、unit/integration 测试结果，写入 `/shared/m4_acceptance_report.json`，并显示在管理台“评测”页。
 - 配置：`ADMIN_UI_ENABLED`、`ADMIN_API_TOKEN`、`ADMIN_CONSOLE_DIR`、`ADMIN_EVAL_REPORT_PATH`、`ADMIN_ACCEPTANCE_REPORT_PATH`、`EVENT_LOG_PATH`。
@@ -216,18 +221,18 @@ docker compose ps
 
 ```bash
 # 真实备份（Neo4j 离线 dump 期间会短暂停止 Neo4j）
-./scripts/backup.sh
+./system/scripts/backup.sh
 
 # 恢复演练（不触碰生产数据库）
-./scripts/restore.sh docker/data/backups/<timestamp> --drill
+./system/scripts/restore.sh docker/data/backups/<timestamp> --drill
 
 # 定时备份入口（带文件锁与 backup-cron.log；可加入 crontab）
-./scripts/backup_cron.sh
+./system/scripts/backup_cron.sh
 # 每天 03:30 的 crontab 示例：
-# 30 3 * * * /mnt/d/Projects/projects/Inari/scripts/backup_cron.sh
+# 30 3 * * * /mnt/d/Projects/projects/Inari/system/scripts/backup_cron.sh
 
 # 生产恢复（高风险，会停服务并覆盖数据）
-RESTORE_CONFIRM=YES ./scripts/restore.sh docker/data/backups/<timestamp> --yes
+RESTORE_CONFIRM=YES ./system/scripts/restore.sh docker/data/backups/<timestamp> --yes
 
 # M4 验收评测（使用独立 inari_test 数据库）
 docker compose exec -T -e PYTHONPATH=/app/system nonebot \
@@ -239,7 +244,7 @@ docker compose exec -T -e PYTHONPATH=/app/system nonebot \
 - 群聊：仅 `@机器人` 或“回复机器人消息”触发。回复识别使用内存中的近期已发送消息 ID；重启后旧消息引用失效。
 - 群聊 @ 同用户 1.5 秒防抖只保留最后一条；单用户 10 秒冷却；单群串行生成；命令不受冷却影响。
 - 私聊：直接触发。
-- 命令：`/ping`、`/help`、`/memory`、`/forget me`；直接说“忘掉我/忘记我”也可触发遗忘；超管可用 `/forget-all` 清理当前会话全部记忆，`/approve <编号>`、`/deny <编号>`、`/approvals` 处理工具审批（`/approvals` 全局列出待审批）。
+- 命令：`/ping`、`/help`、`/whoami`、`/memory`、`/forget me`；直接说“忘掉我/忘记我”也可触发遗忘；超管可用 `/forget-all` 清理当前会话全部记忆，`/approve <编号>`、`/deny <编号>`、`/approvals` 处理工具审批（`/approvals` 全局列出待审批）。
 - 普通消息由在线 DeepSeek 回复；未配置 `DEEPSEEK_API_KEY` 时回退到 `.env` 的 `M0_CHAT_REPLY` 占位文本。
 - `SUPERUSERS` 必须是真实管理员 QQ，且不要填机器人 QQ；它是工具审批与 `/forget-all` 的权限来源。
 

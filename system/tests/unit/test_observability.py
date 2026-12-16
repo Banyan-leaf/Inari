@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_observability
+# 文件：system/tests/unit/test_observability.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：json, pathlib, shared.observability, tempfile, unittest
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/unit/test_observability.py。"""
 from __future__ import annotations
 
 import json
@@ -8,8 +17,13 @@ from pathlib import Path
 import shared.observability as observability
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class ObservabilityTest(unittest.TestCase):
+    """ObservabilityTest：测试用例集合。"""
     def test_emit_event_writes_json_and_redacts_secrets(self) -> None:
+        """测试用例：test_emit_event_writes_json_and_redacts_secrets。"""
         with tempfile.TemporaryDirectory() as directory:
             previous = observability._configured
             handler_count = len(observability._event_logger.handlers)

@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_router
+# 文件：system/tests/unit/test_router.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：core.router, unittest
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/unit/test_router.py。"""
 from __future__ import annotations
 
 import unittest
@@ -5,7 +14,15 @@ import unittest
 from core.router import InboundRoute, Router
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def inbound(**overrides):
+    """inbound：实现test_router对应逻辑。
+
+    Args:
+        overrides: 可变关键字参数。
+    """
     values = {
         "scope": "private:1001",
         "user_id": "1001",
@@ -21,14 +38,22 @@ def inbound(**overrides):
 
 
 class RouterTest(unittest.TestCase):
+    """RouterTest：测试用例集合。"""
     def setUp(self) -> None:
+        """setUp：实现test_router对应逻辑。
+
+        Returns:
+            None。
+        """
         self.router = Router(command_prefixes=("/",), memory_enabled=True, approval_enabled=True)
 
     def test_private_message_routes_to_chat(self) -> None:
+        """测试用例：test_private_message_routes_to_chat。"""
         decision = self.router.route(inbound())
         self.assertEqual(decision.kind, "chat")
 
     def test_group_requires_mention_or_reply(self) -> None:
+        """测试用例：test_group_requires_mention_or_reply。"""
         silence = self.router.route(inbound(scope="group:9", is_group=True, text="hello"))
         self.assertEqual(silence.kind, "ignore")
         self.assertEqual(silence.reason, "not_addressed")
@@ -44,16 +69,19 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(replied.kind, "chat")
 
     def test_self_and_empty_messages_are_ignored(self) -> None:
+        """测试用例：test_self_and_empty_messages_are_ignored。"""
         self.assertEqual(self.router.route(inbound(from_self=True)).kind, "ignore")
         self.assertEqual(self.router.route(inbound(text="   ")).reason, "empty")
 
     def test_commands_are_protocol_independent(self) -> None:
-        for command, kind in (("ping", "command"), ("help", "command"), ("memory", "memory")):
+        """测试用例：test_commands_are_protocol_independent。"""
+        for command, kind in (("ping", "command"), ("help", "command"), ("whoami", "command"), ("memory", "memory")):
             decision = self.router.route(inbound(text=f"/{command}"))
             self.assertEqual(decision.kind, kind)
             self.assertEqual(decision.command, command)
 
     def test_memory_commands_and_phrase(self) -> None:
+        """测试用例：test_memory_commands_and_phrase。"""
         forget = self.router.route(inbound(text="/forget me"))
         self.assertEqual((forget.kind, forget.command, forget.arguments), ("memory", "forget", ("me",)))
         phrase = self.router.route(inbound(text="忘掉我"))
@@ -66,12 +94,14 @@ class RouterTest(unittest.TestCase):
         )
 
     def test_approval_commands_require_admin(self) -> None:
+        """测试用例：test_approval_commands_require_admin。"""
         admin = self.router.route(inbound(text="/approve id code", is_admin=True))
         self.assertEqual((admin.kind, admin.command, admin.arguments), ("approval", "approve", ("id", "code")))
         self.assertEqual(self.router.route(inbound(text="/deny id", is_admin=False)).kind, "ignore")
         self.assertEqual(self.router.route(inbound(text="/approve id", is_admin=False)).kind, "ignore")
 
     def test_unknown_or_disabled_commands_are_ignored(self) -> None:
+        """测试用例：test_unknown_or_disabled_commands_are_ignored。"""
         self.assertEqual(self.router.route(inbound(text="/unknown")).kind, "ignore")
         disabled = Router(memory_enabled=False, approval_enabled=False)
         self.assertEqual(disabled.route(inbound(text="/memory")).kind, "ignore")
@@ -79,6 +109,7 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(disabled.route(inbound(text="/approve id", is_admin=True)).kind, "ignore")
 
     def test_unaddressed_group_command_is_ignored(self) -> None:
+        """测试用例：test_unaddressed_group_command_is_ignored。"""
         decision = self.router.route(
             inbound(scope="group:9", is_group=True, text="/ping", mentioned_bot=False)
         )

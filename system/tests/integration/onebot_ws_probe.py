@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 模拟 NapCat 的最小反向 WebSocket 集成探测
+# 文件：system/tests/integration/onebot_ws_probe.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, json, os, time, websockets.asyncio.client
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
 """模拟 NapCat 的最小反向 WebSocket 集成探测。
 
 运行环境需要已启动的 NoneBot（容器内 127.0.0.1:8080 或 Compose 网络地址），
@@ -24,7 +31,18 @@ USER_ID = int(os.environ.get("ONEBOT_WS_PROBE_USER_ID", "123456"))
 SEND_ACTIONS = {"send_msg", "send_private_msg", "send_group_msg"}
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _text_of(params: dict) -> str:
+    """_text_of：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+
+    Args:
+        params: 参数。（dict）
+
+    Returns:
+        str。
+    """
     message = params.get("message")
     if isinstance(message, str):
         return message
@@ -38,6 +56,15 @@ def _text_of(params: dict) -> str:
 
 
 async def _reply_to_action(ws, request: dict) -> tuple[str, dict]:
+    """_reply_to_action：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+
+    Args:
+        ws: 参数。
+        request: 标准化请求对象。（dict）
+
+    Returns:
+        tuple[str, dict]。
+    """
     action = request.get("action", "")
     params = request.get("params", {})
     if action == "get_msg":
@@ -65,6 +92,15 @@ async def _reply_to_action(ws, request: dict) -> tuple[str, dict]:
 
 
 async def _expect_action(ws, timeout: float | None = None) -> tuple[str, dict]:
+    """_expect_action：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+
+    Args:
+        ws: 参数。
+        timeout: 参数。（float | None）
+
+    Returns:
+        tuple[str, dict]。
+    """
     timeout = ACTION_TIMEOUT if timeout is None else timeout
     deadline = time.monotonic() + timeout
     while True:
@@ -78,6 +114,15 @@ async def _expect_action(ws, timeout: float | None = None) -> tuple[str, dict]:
 
 
 def _private_event(message_id: int, text: str) -> dict:
+    """_private_event：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+
+    Args:
+        message_id: 参数。（int）
+        text: 文本内容。（str）
+
+    Returns:
+        dict。
+    """
     return {
         "time": int(time.time()),
         "self_id": SELF_ID,
@@ -94,6 +139,16 @@ def _private_event(message_id: int, text: str) -> dict:
 
 
 def _group_event(message_id: int, segments: list, raw: str) -> dict:
+    """_group_event：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+
+    Args:
+        message_id: 参数。（int）
+        segments: 参数。（list）
+        raw: 参数。（str）
+
+    Returns:
+        dict。
+    """
     return {
         "time": int(time.time()),
         "self_id": SELF_ID,
@@ -111,12 +166,30 @@ def _group_event(message_id: int, segments: list, raw: str) -> dict:
 
 
 def _assert_chat_reply(text: str) -> None:
+    """_assert_chat_reply：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+
+    Args:
+        text: 文本内容。（str）
+
+    Returns:
+        None。
+    """
     assert text, "expected a non-empty chat reply"
     if EXPECTED_REPLY is not None:
         assert text == EXPECTED_REPLY, text
 
 
 def _assert_send(action: str, params: dict, message_type: str) -> None:
+    """_assert_send：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+
+    Args:
+        action: 参数。（str）
+        params: 参数。（dict）
+        message_type: 参数。（str）
+
+    Returns:
+        None。
+    """
     assert action in SEND_ACTIONS, action
     if action == "send_msg":
         assert params.get("message_type") == message_type, params
@@ -127,6 +200,11 @@ def _assert_send(action: str, params: dict, message_type: str) -> None:
 
 
 async def main() -> None:
+    """main：实现模拟 NapCat 的最小反向 WebSocket 集成探测对应逻辑。
+
+    Returns:
+        None。
+    """
     headers = {
         "X-Self-ID": str(SELF_ID),
         "X-Client-Role": "Universal",

@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · Inari PostgreSQL 迁移执行器
+# 文件：system/scripts/migrate.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, asyncpg, hashlib, pathlib, shared.db_settings, sys
+# 联动：被 tests.integration.test_admin_repo, tests.integration.test_chat_flow, tests.integration.test_graph_flow, tests.integration.test_memory_admin 等 导入
+# 层级：L4 — 辅助脚本
 """Inari PostgreSQL 迁移执行器。
 
 规则：
@@ -25,7 +31,18 @@ from shared.db_settings import PostgresSettings  # noqa: E402
 MIGRATIONS_DIR = SYSTEM_ROOT / "sql" / "postgres" / "migrations"
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 async def _ensure_migrations_table(conn: asyncpg.Connection) -> None:
+    """_ensure_migrations_table：Inari PostgreSQL 迁移执行器的内部辅助操作。
+
+    Args:
+        conn: 参数。（asyncpg.Connection）
+
+    Returns:
+        None。
+    """
     await conn.execute(
         """
         CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -78,6 +95,11 @@ async def apply_migrations(conn: asyncpg.Connection, *, verbose: bool = True) ->
 
 
 async def main() -> int:
+    """main：实现Inari PostgreSQL 迁移执行器对应逻辑。
+
+    Returns:
+        int。
+    """
     settings = PostgresSettings.from_env()
     conn = await asyncpg.connect(**settings.connect_kwargs())
     try:

@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 外部 MCP server 配置（JSON 文件或内联 JSON）
+# 文件：system/shared/mcp_settings.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, json, os, pathlib, typing
+# 联动：被 adapters.driven.mcp.client, composition.bootstrap, composition.runtime, tests.integration.test_mcp_transport, tests.unit.test_mcp_settings, units.McpUnit.service 等 导入
+# 层级：Shared — 配置与公共设施
 """外部 MCP server 配置（JSON 文件或内联 JSON）。"""
 
 from __future__ import annotations
@@ -11,7 +18,19 @@ from typing import Literal
 _MCP_TRANSPORTS = {"stdio", "http"}
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _env_bool(name: str, default: bool) -> bool:
+    """_env_bool：外部 MCP server 配置（JSON 文件或内联 JSON）的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（bool）
+
+    Returns:
+        bool。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -25,6 +44,7 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class McpServerConfig:
+    """McpServerConfig：外部 MCP server 配置（JSON 文件或内联 JSON）。"""
     name: str
     transport: Literal["stdio", "http"]
     command: tuple[str, ...] = ()
@@ -41,12 +61,18 @@ class McpServerConfig:
 
 @dataclass(frozen=True, slots=True)
 class McpSettings:
+    """McpSettings：外部 MCP server 配置（JSON 文件或内联 JSON）。"""
     enabled: bool = True
     servers: tuple[McpServerConfig, ...] = ()
     reconnect_interval_seconds: float = 60.0
 
     @classmethod
     def from_env(cls) -> "McpSettings":
+        """from_env：实现外部 MCP server 配置（JSON 文件或内联 JSON）对应逻辑。
+
+        Returns:
+            'McpSettings'。
+        """
         enabled = _env_bool("MCP_ENABLED", True)
         raw = os.getenv("MCP_SERVERS_JSON", "").strip()
         file_path = os.getenv("MCP_SERVERS_FILE", "").strip()
@@ -86,6 +112,14 @@ class McpSettings:
 
 
 def _parse_server(item: object) -> McpServerConfig:
+    """_parse_server：外部 MCP server 配置（JSON 文件或内联 JSON）的内部辅助操作。
+
+    Args:
+        item: 参数。（object）
+
+    Returns:
+        McpServerConfig。
+    """
     if not isinstance(item, dict):
         raise RuntimeError("each MCP server entry must be an object")
     name = str(item.get("name") or "").strip()
@@ -166,6 +200,15 @@ def mcp_server_to_dict(server: McpServerConfig) -> dict:
 
 
 def _string_map(value: object, label: str) -> dict[str, str]:
+    """_string_map：外部 MCP server 配置（JSON 文件或内联 JSON）的内部辅助操作。
+
+    Args:
+        value: 参数。（object）
+        label: 参数。（str）
+
+    Returns:
+        dict[str, str]。
+    """
     if value is None:
         return {}
     if not isinstance(value, dict) or not all(

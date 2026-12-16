@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON
+# 文件：system/units/GraphUnit/extraction.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, math, ports.llm, ports.memory, shared.json_parse, time, typing, uuid
+# 联动：被 composition.runtime, scripts.backfill_graph, scripts.rebuild_graph_projection, tests.integration.test_graph_flow, tests.unit.test_graph, units.GraphUnit.service 导入
+# 层级：L2 — 业务单元
 """M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON。"""
 
 from __future__ import annotations
@@ -27,8 +34,12 @@ ALLOWED_RELATION_TYPES = {
 }
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 @dataclass(frozen=True, slots=True)
 class RawGraphEntity:
+    """RawGraphEntity：M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON。"""
     key: str
     name: str
     entity_type: str
@@ -38,6 +49,7 @@ class RawGraphEntity:
 
 @dataclass(frozen=True, slots=True)
 class RawGraphRelation:
+    """RawGraphRelation：M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON。"""
     source_key: str
     relation_type: str
     target_key: str
@@ -47,6 +59,7 @@ class RawGraphRelation:
 
 @dataclass(frozen=True, slots=True)
 class GraphExtractionResult:
+    """GraphExtractionResult：M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON。"""
     entities: tuple[RawGraphEntity, ...] = ()
     relations: tuple[RawGraphRelation, ...] = ()
     usage: LlmResponse | None = None
@@ -54,6 +67,15 @@ class GraphExtractionResult:
 
 
 def _clamp(value: object, default: float) -> float:
+    """_clamp：M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON的内部辅助操作。
+
+    Args:
+        value: 参数。（object）
+        default: 参数。（float）
+
+    Returns:
+        float。
+    """
     try:
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
@@ -64,12 +86,29 @@ def _clamp(value: object, default: float) -> float:
 
 
 def _clean_text(value: object, max_chars: int = 80) -> str:
+    """_clean_text：M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON的内部辅助操作。
+
+    Args:
+        value: 参数。（object）
+        max_chars: 参数。（int）
+
+    Returns:
+        str。
+    """
     if not isinstance(value, str):
         return ""
     return " ".join(value.split()).strip()[:max_chars]
 
 
 def _alias_list(value: object) -> tuple[str, ...]:
+    """_alias_list：M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON的内部辅助操作。
+
+    Args:
+        value: 参数。（object）
+
+    Returns:
+        tuple[str, ...]。
+    """
     if not isinstance(value, list):
         return ()
     aliases: list[str] = []
@@ -81,13 +120,23 @@ def _alias_list(value: object) -> tuple[str, ...]:
 
 
 class GraphExtractor:
+    """GraphExtractor：M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON。"""
     def __init__(self, llm: LlmClient, system_prompt: str) -> None:
+        """初始化实例。"""
         self._llm = llm
         self._system_prompt = system_prompt
 
     async def extract(
         self, memories: Sequence[MemoryRecord]
     ) -> GraphExtractionResult:
+        """extract：实现M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON对应逻辑。
+
+        Args:
+            memories: 参数。（Sequence[MemoryRecord]）
+
+        Returns:
+            GraphExtractionResult。
+        """
         memories = list(memories)
         if not memories:
             return GraphExtractionResult()

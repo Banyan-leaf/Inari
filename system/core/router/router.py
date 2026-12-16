@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 协议无关的入站路由器
+# 文件：system/core/router/router.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：core.router.commands, core.router.models
+# 联动：被 core.router 导入
+# 层级：L1 — 协议无关内核
 """协议无关的入站路由器。"""
 
 from __future__ import annotations
@@ -6,7 +13,11 @@ from core.router.commands import FORGET_PHRASES, parse_command
 from core.router.models import InboundRoute, RouteDecision
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class Router:
+    """Router：协议无关的入站路由器。"""
     def __init__(
         self,
         *,
@@ -14,12 +25,21 @@ class Router:
         memory_enabled: bool = True,
         approval_enabled: bool = True,
     ) -> None:
+        """初始化实例。"""
         self._prefixes = tuple(command_prefixes or ("/",))
         self._memory_enabled = memory_enabled
         self._approval_enabled = approval_enabled
 
     @staticmethod
     def should_respond(route: InboundRoute) -> bool:
+        """should_respond：实现协议无关的入站路由器对应逻辑。
+
+        Args:
+            route: 参数。（InboundRoute）
+
+        Returns:
+            bool。
+        """
         if route.from_self:
             return False
         if not route.is_group:
@@ -27,6 +47,14 @@ class Router:
         return bool(route.mentioned_bot or route.reply_to_bot)
 
     def route(self, inbound: InboundRoute) -> RouteDecision:
+        """route：实现协议无关的入站路由器对应逻辑。
+
+        Args:
+            inbound: 参数。（InboundRoute）
+
+        Returns:
+            RouteDecision。
+        """
         if not self.should_respond(inbound):
             return RouteDecision(kind="ignore", route=inbound, reason="not_addressed")
         text = inbound.text.strip()
@@ -36,7 +64,7 @@ class Router:
         parsed = parse_command(text, self._prefixes)
         if parsed is not None:
             command, arguments = parsed
-            if command in {"ping", "help"}:
+            if command in {"ping", "help", "whoami"}:
                 return RouteDecision(
                     kind="command",
                     command=command,

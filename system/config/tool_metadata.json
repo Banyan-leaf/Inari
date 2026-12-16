@@ -1,0 +1,244 @@
+{
+  "tools": {
+    "mcp_secedgar_*": {
+      "category": "finance",
+      "tags": [
+        "金融",
+        "SEC",
+        "EDGAR",
+        "公司",
+        "股票",
+        "财报",
+        "公告",
+        "filings",
+        "finance"
+      ],
+      "when_to_use": "用户需要查询美国上市公司、SEC 申报文件、财务数据、机构持仓、内部交易、受益所有人或比较公司时使用。",
+      "when_not_to_use": "用户只问时间、个人记忆、软件文档或普通闲聊时不要使用；不要把 SEC 数据当作实时行情。",
+      "returns": "来自 SEC/EDGAR 的公司实体、申报文件、财务指标、持仓或结构化查询结果。"
+    },
+    "mcp_context7_*": {
+      "category": "documentation",
+      "tags": [
+        "文档",
+        "代码",
+        "API",
+        "SDK",
+        "框架",
+        "库",
+        "Context7",
+        "documentation",
+        "code"
+      ],
+      "when_to_use": "用户询问某个库、框架、SDK、API 或 CLI 的用法、版本差异、源码实现、调用关系或升级指南时使用。",
+      "when_not_to_use": "用户询问当前新闻、个人记忆、财务数据或与软件文档无关的问题时不要使用。",
+      "returns": "Context7 返回的相关文档、源码片段、调用关系或版本差异信息。"
+    },
+    "mcp_composio_*": {
+      "category": "integration",
+      "tags": [
+        "第三方",
+        "集成",
+        "应用",
+        "工具",
+        "Composio",
+        "integration",
+        "工具执行"
+      ],
+      "when_to_use": "用户需要使用 Composio 连接的第三方应用、发现可用第三方工具、获取工具 schema 或执行外部业务操作时使用。",
+      "when_not_to_use": "用户只需要普通聊天、时间、个人记忆或 Context7/SEC 功能时不要使用。",
+      "returns": "第三方工具目录、工具 schema 或外部应用执行结果；写入/危险操作需要管理员审批。"
+    },
+    "mcp_secedgar_secedgar_company_search": {
+      "description": "按公司名、股票代码或 CIK 搜索 SEC 公司实体，并返回公司信息及近期申报入口。",
+      "category": "finance",
+      "tags": [
+        "公司查询",
+        "公司名",
+        "股票代码",
+        "CIK",
+        "SEC",
+        "finance"
+      ],
+      "when_to_use": "用户想查某家公司、确认股票代码/CIK，或开始一次 SEC 申报查询时使用。",
+      "when_not_to_use": "用户已经知道精确 accession number 并要直接读取某份文件时，优先使用 filing 工具。",
+      "returns": "匹配的公司实体信息、代码/CIK 以及可用的近期申报入口。",
+      "examples": [
+        {
+          "request": "查一下苹果公司的 SEC 公司信息",
+          "arguments": {
+            "query": "Apple"
+          }
+        }
+      ]
+    },
+    "mcp_secedgar_secedgar_search_filings": {
+      "description": "按关键词、公司、日期和表单类型搜索 SEC/EDGAR 申报文件。",
+      "category": "finance",
+      "tags": [
+        "申报文件",
+        "公告",
+        "10-K",
+        "10-Q",
+        "8-K",
+        "EDGAR",
+        "filings",
+        "search"
+      ],
+      "when_to_use": "用户要找某公司的公告、年报、季报、8-K 重大事件或其他 SEC 文件时使用。",
+      "when_not_to_use": "用户只想查公司代码/C IK 时先用 company_search；要读取具体文件内容时用 get_filing。",
+      "returns": "匹配的申报文件列表和元数据，可能包含全文检索命中信息。",
+      "examples": [
+        {
+          "request": "查苹果公司最近的 10-K 年报",
+          "arguments": {
+            "company": "Apple",
+            "form_types": [
+              "10-K"
+            ]
+          }
+        }
+      ]
+    },
+    "mcp_secedgar_secedgar_get_filing": {
+      "description": "按 accession number 读取一份 SEC 申报文件的元数据和文档内容。",
+      "category": "finance",
+      "tags": [
+        "读取文件",
+        "accession number",
+        "申报正文",
+        "filing",
+        "document"
+      ],
+      "when_to_use": "用户已经知道具体 accession number 或文件记录，需要读取其完整正文时使用。",
+      "when_not_to_use": "只知道公司名或关键词、还不知道具体文件时，先用 search_filings。",
+      "returns": "指定申报文件的元数据、主要文档内容或文档地址。",
+      "examples": [
+        {
+          "request": "读取这份 SEC 申报文件的正文",
+          "arguments": {
+            "accession_number": "0000320193-24-000123"
+          }
+        }
+      ]
+    },
+    "mcp_context7_resolve_library_id": {
+      "description": "把库、框架、SDK、API 或 CLI 的名称解析为 Context7 library id；查询文档前通常先调用。",
+      "category": "documentation",
+      "tags": [
+        "库解析",
+        "library id",
+        "框架",
+        "SDK",
+        "API",
+        "文档入口"
+      ],
+      "when_to_use": "用户询问某个软件库/框架/API 的文档，但还没有提供 library id 或明确版本时使用。",
+      "when_not_to_use": "用户已经给出有效 library id 或粘贴了完整文档时，可以直接使用 query_docs。",
+      "returns": "匹配的 Context7 library id、名称和版本信息。",
+      "examples": [
+        {
+          "request": "查一下 FastAPI 的文档",
+          "arguments": {
+            "libraryName": "FastAPI"
+          }
+        }
+      ]
+    },
+    "mcp_context7_query_docs": {
+      "description": "按问题检索 Context7 中指定库/版本的文档内容。",
+      "category": "documentation",
+      "tags": [
+        "查文档",
+        "API 文档",
+        "库文档",
+        "版本",
+        "query docs"
+      ],
+      "when_to_use": "用户询问某个库、框架、SDK 或 API 的具体用法、配置、版本差异时使用。",
+      "when_not_to_use": "尚未解析 library id 时先 resolve_library_id；用户问实时新闻或私有代码文档时不要使用。",
+      "returns": "与问题相关的文档片段和来源信息。",
+      "examples": [
+        {
+          "request": "FastAPI 怎么配置依赖注入？",
+          "arguments": {
+            "libraryId": "/fastapi/fastapi",
+            "query": "dependency injection"
+          }
+        }
+      ]
+    },
+    "mcp_composio_composio_search_tools": {
+      "description": "在 Composio 工具目录中搜索可用的第三方应用工具。",
+      "category": "integration",
+      "tags": [
+        "第三方工具",
+        "搜索工具",
+        "Composio",
+        "应用连接",
+        "tool search"
+      ],
+      "when_to_use": "用户需要使用某个第三方应用（如 Gmail、Slack、GitHub 等）但还不知道可用工具 slug 时使用。",
+      "when_not_to_use": "本地工具、SEC 或 Context7 能直接满足需求时不要使用；执行工具前还需要先获取 schema。",
+      "returns": "匹配的工具 slug、描述和操作信息。",
+      "examples": [
+        {
+          "request": "看看 Composio 里有哪些发邮件的工具",
+          "arguments": {
+            "query": "send email"
+          }
+        }
+      ]
+    },
+    "mcp_composio_composio_get_tool_schemas": {
+      "description": "根据 Composio 工具 slug 获取完整参数 JSON Schema，执行前确认参数格式。",
+      "category": "integration",
+      "tags": [
+        "工具 schema",
+        "参数格式",
+        "Composio",
+        "工具执行准备"
+      ],
+      "when_to_use": "已经从 search_tools 得到 slug，准备调用第三方工具或需要确认参数格式时使用。",
+      "when_not_to_use": "还没确定 slug 时先 search_tools；不要让用户凭空给出未经验证的参数。",
+      "returns": "一个或多个 Composio 工具的完整输入 schema。",
+      "examples": [
+        {
+          "request": "查看 GMAIL_SEND_EMAIL 的参数格式",
+          "arguments": {
+            "tool_slugs": [
+              "GMAIL_SEND_EMAIL"
+            ]
+          }
+        }
+      ]
+    },
+    "mcp_composio_composio_multi_execute_tool": {
+      "description": "并行执行多个 Composio 工具，最多 50 个调用；高风险写操作需要管理员审批。",
+      "category": "integration",
+      "tags": [
+        "执行第三方工具",
+        "批量执行",
+        "Composio",
+        "业务操作",
+        "审批"
+      ],
+      "when_to_use": "用户明确要求执行一个或多个已确认的 Composio 工具时使用。",
+      "when_not_to_use": "未确认工具 slug/schema、没有管理员权限或只是查询工具目录时不要使用。",
+      "returns": "每个工具调用的执行结果或错误信息。",
+      "examples": [
+        {
+          "request": "执行已经确认的第三方工具",
+          "arguments": {
+            "tools": [
+              {
+                "tool": "GMAIL_SEND_EMAIL",
+                "arguments": {}
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

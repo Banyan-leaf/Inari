@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 记忆端口：领域层只依赖这里的数据结构与抽象
+# 文件：system/ports/db/memory.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, datetime, typing, uuid
+# 联动：被 ports.memory, tests.unit.test_chat_module 导入
+# 层级：L0 — Ports
 """记忆端口：领域层只依赖这里的数据结构与抽象。"""
 
 from __future__ import annotations
@@ -10,12 +17,21 @@ from uuid import UUID
 ScopeType = Literal["group", "private"]
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 @dataclass(frozen=True, slots=True)
 class MemoryScope:
+    """MemoryScope：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     type: ScopeType
     id: str
 
     def __post_init__(self) -> None:
+        """__post_init__：记忆端口：领域层只依赖这里的数据结构与抽象的内部辅助操作。
+
+        Returns:
+            None。
+        """
         if self.type not in ("group", "private"):
             raise ValueError("scope type must be 'group' or 'private'")
         if not isinstance(self.id, str) or not self.id.strip():
@@ -23,17 +39,27 @@ class MemoryScope:
 
     @classmethod
     def parse(cls, raw: str) -> "MemoryScope":
+        """parse：实现记忆端口：领域层只依赖这里的数据结构与抽象对应逻辑。
+
+        Args:
+            raw: 参数。（str）
+
+        Returns:
+            'MemoryScope'。
+        """
         prefix, sep, value = raw.partition(":")
         if not sep or prefix not in ("group", "private") or not value.strip():
             raise ValueError("scope must look like 'group:<id>' or 'private:<id>'")
         return cls(type=prefix, id=value.strip())  # type: ignore[arg-type]
 
     def __str__(self) -> str:
+        """返回可读字符串表示。"""
         return f"{self.type}:{self.id}"
 
 
 @dataclass(frozen=True, slots=True)
 class StoredMessage:
+    """StoredMessage：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     id: int
     scope: MemoryScope
     user_id: str
@@ -48,6 +74,7 @@ class StoredMessage:
 
 @dataclass(frozen=True, slots=True)
 class MemoryRecord:
+    """MemoryRecord：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     id: UUID
     scope: MemoryScope
     subject_user_id: str | None
@@ -70,12 +97,14 @@ class MemoryRecord:
 
 @dataclass(frozen=True, slots=True)
 class ScoredMemory:
+    """ScoredMemory：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     memory: MemoryRecord
     score: float
 
 
 @dataclass(frozen=True, slots=True)
 class HybridMemoryHit:
+    """HybridMemoryHit：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     memory: MemoryRecord
     score: float
     sources: tuple[str, ...]
@@ -83,6 +112,7 @@ class HybridMemoryHit:
 
 @dataclass(frozen=True, slots=True)
 class ConversationSummary:
+    """ConversationSummary：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     content: str
     token_count: int | None = None
     through_message_id: int | None = None
@@ -90,6 +120,7 @@ class ConversationSummary:
 
 @dataclass(frozen=True, slots=True)
 class TurnJob:
+    """TurnJob：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     id: int
     request_id: str | None
     scope: MemoryScope
@@ -102,6 +133,7 @@ class TurnJob:
 
 @dataclass(frozen=True, slots=True)
 class LlmUsageRecord:
+    """LlmUsageRecord：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     request_id: str | None
     scope: MemoryScope
     stage: str
@@ -163,7 +195,12 @@ class MemoryStore(Protocol):
     ) -> MemoryRecord: ...
 
     async def find_exact_memory(
-        self, scope: MemoryScope, content: str
+        self,
+        scope: MemoryScope,
+        content: str,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> MemoryRecord | None: ...
 
     async def vector_search(
@@ -172,6 +209,8 @@ class MemoryStore(Protocol):
         embedding: list[float],
         limit: int = 20,
         embedding_model: str | None = None,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[ScoredMemory]: ...
 
     async def keyword_search(
@@ -179,6 +218,8 @@ class MemoryStore(Protocol):
         scope: MemoryScope,
         keywords: list[str],
         limit: int = 20,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[ScoredMemory]: ...
 
     async def list_memories(

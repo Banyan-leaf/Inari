@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 工具审批与审计的 PostgreSQL 仓储
+# 文件：system/adapters/driven/persistence/postgres_tools.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncpg, ports.memory, ports.tools, uuid
+# 联动：被 composition.runtime, tests.integration.test_tools_postgres 导入
+# 层级：Adapter — Driven / persistence
 """工具审批与审计的 PostgreSQL 仓储。"""
 
 from __future__ import annotations
@@ -10,11 +17,30 @@ from ports.memory import MemoryScope
 from ports.tools import ToolAuditRecord, ToolApproval
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _scope_from_row(row: asyncpg.Record) -> MemoryScope:
+    """_scope_from_row：工具审批与审计的 PostgreSQL 仓储的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        MemoryScope。
+    """
     return MemoryScope(type=row["scope_type"], id=row["scope_id"])
 
 
 def _updated_count(status: str) -> int:
+    """_updated_count：工具审批与审计的 PostgreSQL 仓储的内部辅助操作。
+
+    Args:
+        status: 参数。（str）
+
+    Returns:
+        int。
+    """
     try:
         return int(status.rsplit(" ", 1)[-1])
     except (ValueError, IndexError):
@@ -22,6 +48,14 @@ def _updated_count(status: str) -> int:
 
 
 def _row_to_approval(row: asyncpg.Record) -> ToolApproval:
+    """_row_to_approval：工具审批与审计的 PostgreSQL 仓储的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        ToolApproval。
+    """
     return ToolApproval(
         id=row["id"],
         request_id=row["request_id"],
@@ -42,7 +76,9 @@ def _row_to_approval(row: asyncpg.Record) -> ToolApproval:
 
 
 class PostgresToolRepository:
+    """PostgresToolRepository：工具审批与审计的 PostgreSQL 仓储。"""
     def __init__(self, pool: asyncpg.Pool) -> None:
+        """初始化实例。"""
         self._pool = pool
 
     async def find_approved(
@@ -53,6 +89,17 @@ class PostgresToolRepository:
         tool_name: str,
         arguments_hash: str,
     ) -> ToolApproval | None:
+        """find_approved：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            tool_name: 工具名称。（str）
+            arguments_hash: 参数。（str）
+
+        Returns:
+            ToolApproval | None。
+        """
         row = await self._pool.fetchrow(
             """
             SELECT *
@@ -89,6 +136,23 @@ class PostgresToolRepository:
         request_is_admin: bool = False,
         confirmation_code: str | None = None,
     ) -> ToolApproval:
+        """create_pending：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            request_id: 参数。（str | None）
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            tool_name: 工具名称。（str）
+            arguments_hash: 参数。（str）
+            arguments_preview: 参数。（str）
+            timeout_seconds: 参数。（int）
+            request_text: 参数。（str | None）
+            request_is_admin: 参数。（bool）
+            confirmation_code: 参数。（str | None）
+
+        Returns:
+            ToolApproval。
+        """
         approval_id = uuid4()
         row = await self._pool.fetchrow(
             """
@@ -116,6 +180,14 @@ class PostgresToolRepository:
         return _row_to_approval(row)
 
     async def consume_approval(self, approval_id: UUID) -> bool:
+        """consume_approval：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            approval_id: 参数。（UUID）
+
+        Returns:
+            bool。
+        """
         status = await self._pool.execute(
             """
             UPDATE tool_approvals
@@ -131,6 +203,16 @@ class PostgresToolRepository:
     async def decide_approval(
         self, approval_id: UUID, status: str, admin_user_id: str
     ) -> bool:
+        """decide_approval：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            approval_id: 参数。（UUID）
+            status: 参数。（str）
+            admin_user_id: 参数。（str）
+
+        Returns:
+            bool。
+        """
         if status not in ("approved", "denied"):
             raise ValueError("approval decision must be approved or denied")
         await self.expire_overdue()
@@ -178,6 +260,14 @@ class PostgresToolRepository:
     async def expire_overdue(
         self, scope: MemoryScope | None = None
     ) -> int:
+        """expire_overdue：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope | None）
+
+        Returns:
+            int。
+        """
         if scope is None:
             status = await self._pool.execute(
                 """
@@ -205,6 +295,15 @@ class PostgresToolRepository:
     async def list_pending(
         self, scope: MemoryScope | None = None, limit: int = 20
     ) -> list[ToolApproval]:
+        """list_pending：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope | None）
+            limit: 参数。（int）
+
+        Returns:
+            list[ToolApproval]。
+        """
         if limit <= 0:
             return []
         await self.expire_overdue(scope)
@@ -237,12 +336,28 @@ class PostgresToolRepository:
         return [_row_to_approval(row) for row in rows]
 
     async def get_approval(self, approval_id: UUID) -> ToolApproval | None:
+        """get_approval：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            approval_id: 参数。（UUID）
+
+        Returns:
+            ToolApproval | None。
+        """
         row = await self._pool.fetchrow(
             "SELECT * FROM tool_approvals WHERE id = $1", approval_id
         )
         return _row_to_approval(row) if row is not None else None
 
     async def record_tool_audit(self, record: ToolAuditRecord) -> None:
+        """record_tool_audit：实现工具审批与审计的 PostgreSQL 仓储对应逻辑。
+
+        Args:
+            record: 参数。（ToolAuditRecord）
+
+        Returns:
+            None。
+        """
         await self._pool.execute(
             """
             INSERT INTO tool_audit_logs

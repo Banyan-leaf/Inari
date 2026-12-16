@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 角色人格加载与运行时系统提示渲染
+# 文件：system/shared/persona.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, json, os, pathlib, re, typing
+# 联动：被 composition.bootstrap, tests.unit.test_persona 导入
+# 层级：Shared — 配置与公共设施
 """角色人格加载与运行时系统提示渲染。"""
 
 from __future__ import annotations
@@ -24,7 +31,20 @@ _FINGERPRINT_LABELS = {
 }
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    """_env_int：角色人格加载与运行时系统提示渲染的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（int）
+        minimum: 参数。（int）
+
+    Returns:
+        int。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -39,11 +59,17 @@ def _env_int(name: str, default: int, minimum: int = 1) -> int:
 
 @dataclass(frozen=True, slots=True)
 class PersonaSettings:
+    """PersonaSettings：角色人格加载与运行时系统提示渲染。"""
     persona_id: str | None = None
     max_chars: int = 10000
 
     @classmethod
     def from_env(cls) -> "PersonaSettings":
+        """from_env：实现角色人格加载与运行时系统提示渲染对应逻辑。
+
+        Returns:
+            'PersonaSettings'。
+        """
         persona_id = os.getenv("PERSONA_ID", "").strip() or None
         return cls(
             persona_id=persona_id,
@@ -53,6 +79,7 @@ class PersonaSettings:
 
 @dataclass(frozen=True, slots=True)
 class PersonaProfile:
+    """PersonaProfile：角色人格加载与运行时系统提示渲染。"""
     persona_id: str
     code_name: str
     full_name: str
@@ -60,10 +87,26 @@ class PersonaProfile:
 
 
 def _text(value: Any) -> str:
+    """_text：角色人格加载与运行时系统提示渲染的内部辅助操作。
+
+    Args:
+        value: 参数。（Any）
+
+    Returns:
+        str。
+    """
     return value.strip() if isinstance(value, str) else ""
 
 
 def _list_text(values: Any) -> str:
+    """_list_text：角色人格加载与运行时系统提示渲染的内部辅助操作。
+
+    Args:
+        values: 参数。（Any）
+
+    Returns:
+        str。
+    """
     if not isinstance(values, list):
         return ""
     lines = [f"- {_text(item)}" for item in values if _text(item)]
@@ -71,6 +114,15 @@ def _list_text(values: Any) -> str:
 
 
 def _mapping_text(value: Any, *, labels: dict[str, str] | None = None) -> str:
+    """_mapping_text：角色人格加载与运行时系统提示渲染的内部辅助操作。
+
+    Args:
+        value: 参数。（Any）
+        labels: 参数。（dict[str, str] | None）
+
+    Returns:
+        str。
+    """
     if not isinstance(value, dict):
         return ""
     parts: list[str] = []
@@ -84,6 +136,15 @@ def _mapping_text(value: Any, *, labels: dict[str, str] | None = None) -> str:
 
 
 def render_persona_prompt(data: dict[str, Any], *, max_chars: int = 10000) -> str:
+    """render_persona_prompt：实现角色人格加载与运行时系统提示渲染对应逻辑。
+
+    Args:
+        data: 参数。（dict[str, Any]）
+        max_chars: 参数。（int）
+
+    Returns:
+        str。
+    """
     code_name = _text(data.get("code_name"))
     full_name = _text(data.get("full_name"))
     sections: list[str] = [
@@ -170,6 +231,15 @@ def render_persona_prompt(data: dict[str, Any], *, max_chars: int = 10000) -> st
 
 
 def load_persona(persona_id: str, *, max_chars: int = 10000) -> PersonaProfile:
+    """load_persona：实现角色人格加载与运行时系统提示渲染对应逻辑。
+
+    Args:
+        persona_id: 参数。（str）
+        max_chars: 参数。（int）
+
+    Returns:
+        PersonaProfile。
+    """
     if not _PERSONA_ID_RE.match(persona_id):
         raise ValueError("invalid persona id")
     path = PERSONAS_DIR / f"{persona_id}.json"
@@ -186,6 +256,15 @@ def load_persona(persona_id: str, *, max_chars: int = 10000) -> PersonaProfile:
 
 
 def compose_system_prompt(base_prompt: str, persona: PersonaProfile | None) -> str:
+    """compose_system_prompt：实现角色人格加载与运行时系统提示渲染对应逻辑。
+
+    Args:
+        base_prompt: 参数。（str）
+        persona: 参数。（PersonaProfile | None）
+
+    Returns:
+        str。
+    """
     if persona is None:
         return base_prompt.strip()
     return f"{base_prompt.strip()}\n\n{persona.prompt}"

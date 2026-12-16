@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)
+# 文件：system/adapters/driven/mcp/client.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, httpx, json, os, ports.mcp, shared.mcp_settings, typing
+# 联动：被 composition.runtime, tests.integration.test_mcp_transport 导入
+# 层级：Adapter — Driven / mcp
 """MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)。"""
 
 from __future__ import annotations
@@ -30,7 +37,18 @@ _MINIMAL_ENV_KEYS = (
 )
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _parse_tools(result: object) -> list[McpRemoteTool]:
+    """_parse_tools：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+    Args:
+        result: 执行结果。（object）
+
+    Returns:
+        list[McpRemoteTool]。
+    """
     if not isinstance(result, dict):
         return []
     raw_tools = result.get("tools")
@@ -59,6 +77,14 @@ def _parse_tools(result: object) -> list[McpRemoteTool]:
 
 
 def _parse_call_result(result: object) -> tuple[bool, str]:
+    """_parse_call_result：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+    Args:
+        result: 执行结果。（object）
+
+    Returns:
+        tuple[bool, str]。
+    """
     if not isinstance(result, dict):
         return False, "MCP tool returned an invalid result"
     content = result.get("content")
@@ -79,7 +105,9 @@ def _parse_call_result(result: object) -> tuple[bool, str]:
 
 
 class StdioMcpClient:
+    """StdioMcpClient：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)。"""
     def __init__(self, config: McpServerConfig) -> None:
+        """初始化实例。"""
         self._config = config
         self._process: asyncio.subprocess.Process | None = None
         self._stdout: asyncio.StreamReader | None = None
@@ -88,6 +116,11 @@ class StdioMcpClient:
         self._next_id = 0
 
     async def _ensure_process(self) -> None:
+        """_ensure_process：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Returns:
+            None。
+        """
         if self._process is not None and self._process.returncode is None:
             return
         env = {key: os.environ[key] for key in _MINIMAL_ENV_KEYS if key in os.environ}
@@ -108,6 +141,16 @@ class StdioMcpClient:
     async def _request(
         self, method: str, params: dict[str, Any], timeout: float | None = None
     ) -> dict[str, Any]:
+        """_request：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Args:
+            method: 参数。（str）
+            params: 参数。（dict[str, Any]）
+            timeout: 参数。（float | None）
+
+        Returns:
+            dict[str, Any]。
+        """
         await self._ensure_process()
         assert self._stdout is not None and self._stdin is not None
         async with self._lock:
@@ -149,6 +192,15 @@ class StdioMcpClient:
                 return result if isinstance(result, dict) else {}
 
     async def _notify(self, method: str, params: dict[str, Any] | None = None) -> None:
+        """_notify：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Args:
+            method: 参数。（str）
+            params: 参数。（dict[str, Any] | None）
+
+        Returns:
+            None。
+        """
         await self._ensure_process()
         assert self._stdin is not None
         async with self._lock:
@@ -161,6 +213,11 @@ class StdioMcpClient:
             await self._stdin.drain()
 
     async def initialize(self) -> None:
+        """initialize：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._request(
             "initialize",
             {
@@ -172,18 +229,37 @@ class StdioMcpClient:
         await self._notify("notifications/initialized")
 
     async def list_tools(self) -> list[McpRemoteTool]:
+        """list_tools：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Returns:
+            list[McpRemoteTool]。
+        """
         result = await self._request("tools/list", {})
         return _parse_tools(result)
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any]
     ) -> tuple[bool, str]:
+        """call_tool：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Args:
+            name: 名称。（str）
+            arguments: 参数对象。（dict[str, Any]）
+
+        Returns:
+            tuple[bool, str]。
+        """
         result = await self._request(
             "tools/call", {"name": name, "arguments": arguments}
         )
         return _parse_call_result(result)
 
     async def close(self) -> None:
+        """close：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Returns:
+            None。
+        """
         if self._stdin is not None:
             try:
                 self._stdin.close()
@@ -205,12 +281,14 @@ class StdioMcpClient:
 
 
 class HttpMcpClient:
+    """HttpMcpClient：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)。"""
     def __init__(
         self,
         config: McpServerConfig,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """初始化实例。"""
         if not config.url:
             raise McpError("MCP http url is required")
         self._config = config
@@ -225,6 +303,11 @@ class HttpMcpClient:
         self._session_id: str | None = None
 
     def _headers(self) -> dict[str, str]:
+        """_headers：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Returns:
+            dict[str, str]。
+        """
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
@@ -234,6 +317,14 @@ class HttpMcpClient:
         return headers
 
     async def _post(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """_post：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Args:
+            payload: 参数。（dict[str, Any]）
+
+        Returns:
+            dict[str, Any] | None。
+        """
         async with self._lock:
             response = await self._client.post(
                 self._url, json=payload, headers=self._headers()
@@ -262,6 +353,15 @@ class HttpMcpClient:
 
     @staticmethod
     def _parse_sse(text: str, request_id: object) -> dict[str, Any]:
+        """_parse_sse：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Args:
+            text: 文本内容。（str）
+            request_id: 参数。（object）
+
+        Returns:
+            dict[str, Any]。
+        """
         for line in text.splitlines():
             if not line.startswith("data:"):
                 continue
@@ -277,6 +377,15 @@ class HttpMcpClient:
         raise McpError("MCP SSE response missing matching JSON-RPC message")
 
     async def _request(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        """_request：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Args:
+            method: 参数。（str）
+            params: 参数。（dict[str, Any]）
+
+        Returns:
+            dict[str, Any]。
+        """
         self._next_id += 1
         response = await self._post(
             {
@@ -294,11 +403,25 @@ class HttpMcpClient:
         return result if isinstance(result, dict) else {}
 
     async def _notify(self, method: str, params: dict[str, Any] | None = None) -> None:
+        """_notify：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
+
+        Args:
+            method: 参数。（str）
+            params: 参数。（dict[str, Any] | None）
+
+        Returns:
+            None。
+        """
         await self._post(
             {"jsonrpc": "2.0", "method": method, "params": params or {}}
         )
 
     async def initialize(self) -> None:
+        """initialize：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._request(
             "initialize",
             {
@@ -310,16 +433,35 @@ class HttpMcpClient:
         await self._notify("notifications/initialized")
 
     async def list_tools(self) -> list[McpRemoteTool]:
+        """list_tools：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Returns:
+            list[McpRemoteTool]。
+        """
         result = await self._request("tools/list", {})
         return _parse_tools(result)
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any]
     ) -> tuple[bool, str]:
+        """call_tool：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Args:
+            name: 名称。（str）
+            arguments: 参数对象。（dict[str, Any]）
+
+        Returns:
+            tuple[bool, str]。
+        """
         result = await self._request(
             "tools/call", {"name": name, "arguments": arguments}
         )
         return _parse_call_result(result)
 
     async def close(self) -> None:
+        """close：实现MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._client.aclose()

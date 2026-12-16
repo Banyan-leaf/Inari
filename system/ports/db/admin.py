@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 管理台应用服务端口：HTTP 适配器只依赖此抽象
+# 文件：system/ports/db/admin.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：typing
+# 联动：被 ports.admin, tests.unit.test_chat_module 导入
+# 层级：L0 — Ports
 """管理台应用服务端口：HTTP 适配器只依赖此抽象。"""
 
 from __future__ import annotations
@@ -5,7 +12,11 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class AdminService(Protocol):
+    """AdminService：管理台应用服务端口：HTTP 适配器只依赖此抽象的端口/协议接口。"""
     async def admin_overview(self) -> dict: ...
     async def admin_memories(self, **kwargs: Any) -> Any: ...
     async def admin_jobs(self, limit: int = 50) -> Any: ...

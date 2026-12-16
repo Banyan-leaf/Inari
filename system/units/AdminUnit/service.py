@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排
+# 文件：system/units/AdminUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：datetime, hashlib, json, logging, ports.memory, shared.admin_settings, typing, units.AuditUnit.service, units.McpUnit.service, uuid
+# 联动：被 composition.runtime 导入
+# 层级：L2 — 业务单元
 """管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排。"""
 
 from __future__ import annotations
@@ -15,7 +22,11 @@ from units.McpUnit.service import McpUnit
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class AdminService:
+    """AdminService：管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排。"""
     def __init__(
         self,
         *,
@@ -43,6 +54,7 @@ class AdminService:
         messenger: Any,
         audit_service: AuditService,
     ) -> None:
+        """初始化实例。"""
         self._pool = pool
         self._memory_store = memory_store
         self._admin_repository = admin_repository
@@ -68,12 +80,22 @@ class AdminService:
         self._audit_service = audit_service
 
     def _admin_repo(self) -> Any:
+        """_admin_repo：管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排的内部辅助操作。
+
+        Returns:
+            Any。
+        """
         if self._admin_repository is None:
             raise RuntimeError("admin repository unavailable")
         return self._admin_repository
 
 
     async def admin_overview(self) -> dict:
+        """admin_overview：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Returns:
+            dict。
+        """
         data = await self._admin_repo().overview()
         inventory = (
             self._tool_manager.tool_inventory() if self._tool_manager is not None else []
@@ -112,6 +134,17 @@ class AdminService:
         include_inactive: bool = False,
         limit: int = 100,
     ) -> list[dict]:
+        """admin_memories：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（str | None）
+            subject_user_id: 参数。（str | None）
+            include_inactive: 参数。（bool）
+            limit: 参数。（int）
+
+        Returns:
+            list[dict]。
+        """
         scope_type = scope_id = None
         if scope:
             parsed = MemoryScope.parse(scope)
@@ -126,28 +159,74 @@ class AdminService:
 
 
     async def admin_jobs(self, limit: int = 50) -> dict:
+        """admin_jobs：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            dict。
+        """
         return await self._admin_repo().list_jobs(limit)
 
 
     async def admin_tool_approvals(
         self, status: str | None = None, limit: int = 100
     ) -> list[dict]:
+        """admin_tool_approvals：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            status: 参数。（str | None）
+            limit: 参数。（int）
+
+        Returns:
+            list[dict]。
+        """
         return await self._admin_repo().list_approvals(status, limit)
 
 
     async def admin_tool_audit(self, limit: int = 100) -> list[dict]:
+        """admin_tool_audit：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            list[dict]。
+        """
         return await self._admin_repo().recent_tool_audit(limit)
 
 
     async def admin_usage(self, days: int = 7) -> dict:
+        """admin_usage：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            days: 参数。（int）
+
+        Returns:
+            dict。
+        """
         return await self._admin_repo().usage_summary(days)
 
 
     async def admin_admin_audit(self, limit: int = 100) -> list[dict]:
+        """admin_admin_audit：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            list[dict]。
+        """
         return await self._admin_repo().recent_admin_audit(limit)
 
 
     async def admin_tools(self) -> dict:
+        """admin_tools：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Returns:
+            dict。
+        """
         return {
             "tools": (
                 self._tool_manager.tool_inventory()
@@ -160,6 +239,11 @@ class AdminService:
 
 
     async def admin_evaluation(self) -> dict:
+        """admin_evaluation：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Returns:
+            dict。
+        """
         import json
 
         paths = {
@@ -193,6 +277,16 @@ class AdminService:
     async def admin_deactivate_memory(
         self, *, scope: str, memory_id: str, actor: str = "web-admin"
     ) -> dict:
+        """admin_deactivate_memory：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（str）
+            memory_id: 参数。（str）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         store = self._memory_store
         if store is None:
             raise RuntimeError("memory store unavailable")
@@ -212,6 +306,16 @@ class AdminService:
     async def admin_set_tool_enabled(
         self, *, tool_name: str, enabled: bool, actor: str = "web-admin"
     ) -> dict:
+        """admin_set_tool_enabled：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            tool_name: 工具名称。（str）
+            enabled: 参数。（bool）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if self._tool_manager is None:
             raise RuntimeError("tool manager unavailable")
         self._tool_manager.set_tool_enabled(tool_name, bool(enabled))
@@ -229,6 +333,14 @@ class AdminService:
 
 
     async def _config_payload(self, mcp_servers: list[dict] | None = None) -> dict:
+        """_config_payload：管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排的内部辅助操作。
+
+        Args:
+            mcp_servers: 参数。（list[dict] | None）
+
+        Returns:
+            dict。
+        """
         import hashlib
 
         def digest(value: str) -> str:
@@ -296,14 +408,35 @@ class AdminService:
         }
 
     async def admin_config(self) -> dict:
+        """admin_config：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Returns:
+            dict。
+        """
         return {"config": await self._config_payload(await self.admin_mcp_servers())}
 
 
     async def admin_config_versions(self, limit: int = 20) -> list[dict]:
+        """admin_config_versions：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            list[dict]。
+        """
         return await self._admin_repo().list_config_snapshots(limit)
 
 
     async def admin_create_config_snapshot(self, actor: str = "web-admin") -> dict:
+        """admin_create_config_snapshot：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         import hashlib
         import json
 
@@ -329,6 +462,16 @@ class AdminService:
         actor: str = "web-admin",
         confirmation_code: str | None = None,
     ) -> dict:
+        """admin_approve_tool：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            approval_id: 参数。（str）
+            actor: 参数。（str）
+            confirmation_code: 参数。（str | None）
+
+        Returns:
+            dict。
+        """
         decision = await self._approve_tool_with_resume(
             approval_id, actor, confirmation_code
         )
@@ -365,6 +508,15 @@ class AdminService:
     async def admin_deny_tool(
         self, approval_id: str, actor: str = "web-admin"
     ) -> dict:
+        """admin_deny_tool：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            approval_id: 参数。（str）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         reply = await self._deny_tool(approval_id, actor)
         await self._audit_service.record_admin(
             actor=actor,
@@ -376,18 +528,41 @@ class AdminService:
         return {"reply": reply}
 
     async def admin_mcp_servers(self) -> list[dict]:
+        """admin_mcp_servers：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Returns:
+            list[dict]。
+        """
         if self._mcp_unit is None:
             return []
         return await self._mcp_unit.servers()
 
 
     async def admin_save_mcp_server(self, payload: dict, actor: str = "web-admin") -> dict:
+        """admin_save_mcp_server：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            payload: 参数。（dict）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if self._mcp_unit is None:
             raise RuntimeError("MCP service unavailable")
         return await self._mcp_unit.save_server(payload, actor)
 
 
     async def admin_delete_mcp_server(self, name: str, actor: str = "web-admin") -> dict:
+        """admin_delete_mcp_server：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            name: 名称。（str）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if self._mcp_unit is None:
             raise RuntimeError("MCP service unavailable")
         return await self._mcp_unit.delete_server(name, actor)
@@ -396,18 +571,41 @@ class AdminService:
     async def admin_toggle_mcp_server(
         self, name: str, enabled: bool, actor: str = "web-admin"
     ) -> dict:
+        """admin_toggle_mcp_server：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            name: 名称。（str）
+            enabled: 参数。（bool）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if self._mcp_unit is None:
             raise RuntimeError("MCP service unavailable")
         return await self._mcp_unit.toggle_server(name, enabled, actor)
 
 
     async def admin_refresh_mcp(self, actor: str = "web-admin") -> dict:
+        """admin_refresh_mcp：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if self._mcp_unit is None:
             raise RuntimeError("MCP service unavailable")
         return await self._mcp_unit.refresh(actor)
 
 
     async def _reload_tool_policies(self) -> None:
+        """_reload_tool_policies：管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排的内部辅助操作。
+
+        Returns:
+            None。
+        """
         if self._tool_manager is None or self._admin_repository is None:
             return
         self._tool_manager.set_tool_policies(
@@ -416,12 +614,26 @@ class AdminService:
 
 
     async def admin_tool_policies(self) -> list[dict]:
+        """admin_tool_policies：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Returns:
+            list[dict]。
+        """
         return await self._admin_repo().list_tool_policies()
 
 
     async def admin_set_tool_policy(
         self, payload: dict, actor: str = "web-admin"
     ) -> dict:
+        """admin_set_tool_policy：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            payload: 参数。（dict）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if not isinstance(payload, dict):
             raise ValueError("payload must be an object")
         scope_type = str(payload.get("scope_type") or "").strip()
@@ -487,6 +699,17 @@ class AdminService:
         tool_name: str,
         actor: str = "web-admin",
     ) -> dict:
+        """admin_delete_tool_policy：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            scope_type: 参数。（str）
+            scope_id: 参数。（str）
+            tool_name: 工具名称。（str）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if scope_type not in {"global", "group", "private", "user"}:
             raise ValueError("scope_type must be global/group/private/user")
         deleted = await self._admin_repo().delete_tool_policy(
@@ -506,6 +729,11 @@ class AdminService:
 
 
     async def _reload_tool_toggles(self) -> None:
+        """_reload_tool_toggles：管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排的内部辅助操作。
+
+        Returns:
+            None。
+        """
         if self._tool_manager is None or self._admin_repository is None:
             return
         self._tool_manager.reset_tool_overrides()
@@ -515,6 +743,14 @@ class AdminService:
 
 
     async def admin_config_diff(self, snapshot_id: int) -> dict:
+        """admin_config_diff：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            snapshot_id: 参数。（int）
+
+        Returns:
+            dict。
+        """
         snapshot = await self._admin_repo().get_config_snapshot(snapshot_id)
         if snapshot is None:
             raise ValueError("config snapshot not found")
@@ -537,6 +773,15 @@ class AdminService:
     async def admin_rollback_config_snapshot(
         self, snapshot_id: int, actor: str = "web-admin"
     ) -> dict:
+        """admin_rollback_config_snapshot：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            snapshot_id: 参数。（int）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         repo = self._admin_repo()
         snapshot = await repo.get_config_snapshot(snapshot_id)
         if snapshot is None:
@@ -571,6 +816,14 @@ class AdminService:
 
 
     async def admin_graph_pending(self, limit: int = 50) -> list[dict]:
+        """admin_graph_pending：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            limit: 参数。（int）
+
+        Returns:
+            list[dict]。
+        """
         if self._graph_repository is None:
             return []
         return await self._graph_repository.list_pending_relations(limit)
@@ -583,6 +836,16 @@ class AdminService:
         approve: bool,
         actor: str = "web-admin",
     ) -> dict:
+        """admin_graph_review：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            relation_id: 参数。（str）
+            approve: 参数。（bool）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if self._graph_repository is None:
             raise RuntimeError("graph repository unavailable")
         reviewed = await self._graph_repository.review_relation(
@@ -607,6 +870,18 @@ class AdminService:
         limit: int = 50,
         actor: str = "web-admin",
     ) -> dict:
+        """admin_reindex_embeddings：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（str | None）
+            force: 参数。（bool）
+            dry_run: 参数。（bool）
+            limit: 参数。（int）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         if self._pool is None:
             raise RuntimeError("database unavailable")
         provider = self._embedding_provider

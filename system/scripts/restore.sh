@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Inari M4 restore.
-#   scripts/restore.sh <backup_dir> --drill     # safe drill: temporary PG DB + temporary Neo4j volume
-#   scripts/restore.sh <backup_dir> --yes       # destructive restore into running production databases
+# Inari · M4 恢复脚本（PostgreSQL + Neo4j）
+# 文件：system/scripts/restore.sh
+# 版本：随 Inari 仓库统一管理
+# 依赖：bash, docker compose, pg_restore, neo4j-admin, cypher-shell
+# 联动：被 README/运维文档引用；--drill 使用临时 PG 库与临时 Neo4j volume
+# 层级：L4 — 辅助脚本
+#   system/scripts/restore.sh <backup_dir> --drill     # 安全演练：临时 PG DB + 临时 Neo4j volume
+#   system/scripts/restore.sh <backup_dir> --yes       # 破坏性恢复：覆盖运行中的生产数据库
 set -Eeuo pipefail
 
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 if [ "$#" -lt 2 ]; then

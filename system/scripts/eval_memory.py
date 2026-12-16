@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · M1 记忆评测：当前混合检索 top-k vs 包含全部事实的原生摘要基线
+# 文件：system/scripts/eval_memory.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.ai.deepseek, adapters.driven.ai.openai_embedding, adapters.driven.persistence.postgres_memory, argparse, asyncio, asyncpg, core.context.memory_builder, json, pathlib, ports.llm 等
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """M1 记忆评测：当前混合检索 top-k vs 包含全部事实的原生摘要基线。
 
 在临时 scope 中写入种子记忆（含一条 8 天前事实），对每个问题分别构造：
@@ -70,7 +76,15 @@ EVAL_SYSTEM = (
 )
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def parse_args() -> argparse.Namespace:
+    """parse_args：实现M1 记忆评测：当前混合检索 top-k vs 包含全部事实的原生摘要基线对应逻辑。
+
+    Returns:
+        argparse.Namespace。
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default="/shared/memory_eval_report.json")
     parser.add_argument("--top-k", type=int, default=4)
@@ -78,6 +92,15 @@ def parse_args() -> argparse.Namespace:
 
 
 def _score(answer: str, expected: list[str]) -> float:
+    """_score：M1 记忆评测：当前混合检索 top-k vs 包含全部事实的原生摘要基线的内部辅助操作。
+
+    Args:
+        answer: 参数。（str）
+        expected: 参数。（list[str]）
+
+    Returns:
+        float。
+    """
     if not expected:
         return 0.0
     hits = sum(1 for term in expected if term in answer)
@@ -85,10 +108,23 @@ def _score(answer: str, expected: list[str]) -> float:
 
 
 def _memory_block(text: str) -> str:
+    """_memory_block：M1 记忆评测：当前混合检索 top-k vs 包含全部事实的原生摘要基线的内部辅助操作。
+
+    Args:
+        text: 文本内容。（str）
+
+    Returns:
+        str。
+    """
     return f'<memory_data note="{MEMORY_BOUNDARY_NOTE}">\n{text}\n</memory_data>'
 
 
 async def main() -> int:
+    """main：实现M1 记忆评测：当前混合检索 top-k vs 包含全部事实的原生摘要基线对应逻辑。
+
+    Returns:
+        int。
+    """
     args = parse_args()
     pg = PostgresSettings.from_env()
     emb = EmbeddingSettings.from_env()

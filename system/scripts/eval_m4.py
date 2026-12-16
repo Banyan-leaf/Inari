@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要
+# 文件：system/scripts/eval_m4.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：argparse, asyncio, asyncpg, datetime, json, neo4j, os, pathlib, shared.db_settings, shared.neo4j_settings, subprocess, sys
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要。"""
 
 from __future__ import annotations
@@ -54,7 +60,15 @@ REQUIRED_NEO4J_INDEXES = {
 }
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 async def check_postgres() -> dict:
+    """check_postgres：实现M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要对应逻辑。
+
+    Returns:
+        dict。
+    """
     settings = PostgresSettings.from_env()
     pool = await asyncpg.create_pool(**settings.connect_kwargs(), min_size=1, max_size=2)
     try:
@@ -109,6 +123,11 @@ async def check_postgres() -> dict:
 
 
 async def check_neo4j() -> dict:
+    """check_neo4j：实现M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要对应逻辑。
+
+    Returns:
+        dict。
+    """
     settings = Neo4jSettings.from_env()
     if settings is None:
         return {"ok": False, "error": "NEO4J_PASSWORD is not configured"}
@@ -148,6 +167,14 @@ async def check_neo4j() -> dict:
 
 
 def load_memory_report(path: Path) -> dict:
+    """load_memory_report：实现M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要对应逻辑。
+
+    Args:
+        path: 参数。（Path）
+
+    Returns:
+        dict。
+    """
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -170,6 +197,14 @@ def load_memory_report(path: Path) -> dict:
 
 
 def run_test_suite(test_db: str) -> dict:
+    """run_test_suite：实现M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要对应逻辑。
+
+    Args:
+        test_db: 参数。（str）
+
+    Returns:
+        dict。
+    """
     env = os.environ.copy()
     env["PYTHONPATH"] = str(SYSTEM_ROOT)
     env["POSTGRES_DB"] = test_db
@@ -218,6 +253,11 @@ def run_test_suite(test_db: str) -> dict:
 
 
 def parse_args() -> argparse.Namespace:
+    """parse_args：实现M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要对应逻辑。
+
+    Returns:
+        argparse.Namespace。
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--output",
@@ -237,6 +277,14 @@ def parse_args() -> argparse.Namespace:
 
 
 async def async_main(args: argparse.Namespace) -> dict:
+    """async_main：实现M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要对应逻辑。
+
+    Args:
+        args: 参数。（argparse.Namespace）
+
+    Returns:
+        dict。
+    """
     pg = await check_postgres()
     neo = await check_neo4j()
     memory = load_memory_report(Path(args.memory_report))
@@ -261,6 +309,11 @@ async def async_main(args: argparse.Namespace) -> dict:
 
 
 def main() -> int:
+    """main：实现M4 验收评测：环境/迁移/插件检查 + 可选测试套件回归 + 记忆评测摘要对应逻辑。
+
+    Returns:
+        int。
+    """
     args = parse_args()
     report = asyncio.run(async_main(args))
     output = Path(args.output)

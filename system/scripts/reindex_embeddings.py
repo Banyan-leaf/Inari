@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · 按当前 EMBEDDING_* 配置回填/重建 active 记忆的向量，并确保当前维度的 HNSW 索引存在
+# 文件：system/scripts/reindex_embeddings.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.ai.openai_embedding, adapters.driven.persistence.postgres_memory, argparse, asyncio, asyncpg, pathlib, ports.memory, shared.db_settings, shared.embedding_settings, sys, uuid
+# 联动：无直接导入方
+# 层级：L4 — 辅助脚本
 """按当前 EMBEDDING_* 配置回填/重建 active 记忆的向量，并确保当前维度的 HNSW 索引存在。
 
 用法示例（容器内）：
@@ -28,7 +34,15 @@ from shared.db_settings import PostgresSettings  # noqa: E402
 from shared.embedding_settings import EmbeddingSettings  # noqa: E402
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def parse_args() -> argparse.Namespace:
+    """parse_args：实现按当前 EMBEDDING_* 配置回填/重建 active 记忆的向量，并确保当前维度的 HNSW 索引存在对应逻辑。
+
+    Returns:
+        argparse.Namespace。
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--force", action="store_true", help="重新嵌入所有 active 记忆")
     parser.add_argument("--dry-run", action="store_true", help="只统计待处理数量，不调用模型")
@@ -44,6 +58,15 @@ def parse_args() -> argparse.Namespace:
 
 
 def build_query(args: argparse.Namespace, last_id: UUID) -> tuple[str, list[object]]:
+    """build_query：实现按当前 EMBEDDING_* 配置回填/重建 active 记忆的向量，并确保当前维度的 HNSW 索引存在对应逻辑。
+
+    Args:
+        args: 参数。（argparse.Namespace）
+        last_id: 参数。（UUID）
+
+    Returns:
+        tuple[str, list[object]]。
+    """
     conditions = ["is_active", "id > $1"]
     params: list[object] = [last_id]
     if not args.force:
@@ -70,6 +93,15 @@ def build_query(args: argparse.Namespace, last_id: UUID) -> tuple[str, list[obje
 
 
 async def ensure_index(pool: asyncpg.Pool, dimension: int) -> str:
+    """ensure_index：实现按当前 EMBEDDING_* 配置回填/重建 active 记忆的向量，并确保当前维度的 HNSW 索引存在对应逻辑。
+
+    Args:
+        pool: 数据库连接池。（asyncpg.Pool）
+        dimension: 参数。（int）
+
+    Returns:
+        str。
+    """
     index_name = f"memories_embedding_{dimension}_hnsw_idx"
     async with pool.acquire() as conn:
         await conn.execute(
@@ -84,6 +116,11 @@ async def ensure_index(pool: asyncpg.Pool, dimension: int) -> str:
 
 
 async def main() -> int:
+    """main：实现按当前 EMBEDDING_* 配置回填/重建 active 记忆的向量，并确保当前维度的 HNSW 索引存在对应逻辑。
+
+    Returns:
+        int。
+    """
     args = parse_args()
     pg = PostgresSettings.from_env()
     emb = EmbeddingSettings.from_env()

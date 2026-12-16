@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_scheduler
+# 文件：system/tests/unit/test_scheduler.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, os, shared.interaction_settings, units.SchedulerUnit.service, unittest, unittest.mock
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/unit/test_scheduler.py。"""
 from __future__ import annotations
 
 import asyncio
@@ -9,8 +18,13 @@ from units.SchedulerUnit.service import ChatScheduler
 from shared.interaction_settings import InteractionSettings
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class ChatSchedulerTest(unittest.IsolatedAsyncioTestCase):
+    """ChatSchedulerTest：测试用例集合。"""
     async def test_group_debounce_keeps_only_last_action(self) -> None:
+        """测试用例：test_group_debounce_keeps_only_last_action。"""
         executed = []
 
         def action(name: str):
@@ -30,6 +44,7 @@ class ChatSchedulerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(executed, ["second"])
 
     async def test_user_cooldown_blocks_repeat_action(self) -> None:
+        """测试用例：test_user_cooldown_blocks_repeat_action。"""
         executed = []
 
         def action(name: str):
@@ -53,6 +68,7 @@ class ChatSchedulerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(executed, ["first", "third"])
 
     async def test_single_group_is_serialized(self) -> None:
+        """测试用例：test_single_group_is_serialized。"""
         active = 0
         max_active = 0
         executed = []
@@ -83,6 +99,7 @@ class ChatSchedulerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(executed), {"a", "b"})
 
     def test_interaction_settings_from_env(self) -> None:
+        """测试用例：test_interaction_settings_from_env。"""
         with patch.dict(
             os.environ,
             {

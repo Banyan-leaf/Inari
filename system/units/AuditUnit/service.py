@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 审计写入服务；审计失败不阻断业务
+# 文件：system/units/AuditUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：logging, ports.memory, ports.tools, shared.observability, typing, uuid
+# 联动：被 composition.runtime, units.AdminUnit.service, units.ToolUnit.manager 导入
+# 层级：L2 — 业务单元
 """审计写入服务；审计失败不阻断业务。"""
 
 from __future__ import annotations
@@ -13,13 +20,18 @@ from shared.observability import emit_event
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class AuditService:
+    """AuditService：审计写入服务；审计失败不阻断业务。"""
     def __init__(
         self,
         *,
         tool_store: ToolStore | None = None,
         admin_repository: Any = None,
     ) -> None:
+        """初始化实例。"""
         self._tool_store = tool_store
         self._admin_repository = admin_repository
 
@@ -38,6 +50,24 @@ class AuditService:
         latency_ms: int = 0,
         result_summary: str | None = None,
     ) -> None:
+        """record_tool：实现审计写入服务；审计失败不阻断业务对应逻辑。
+
+        Args:
+            request_id: 参数。（str | None）
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            tool_name: 工具名称。（str）
+            arguments_hash: 参数。（str）
+            arguments_preview: 参数。（str）
+            status: 参数。（str）
+            approval_id: 参数。（UUID | None）
+            error_type: 参数。（str | None）
+            latency_ms: 参数。（int）
+            result_summary: 参数。（str | None）
+
+        Returns:
+            None。
+        """
         emit_event(
             "tool.call",
             request_id=request_id,
@@ -76,6 +106,18 @@ class AuditService:
         status: str,
         detail: dict[str, Any] | None = None,
     ) -> None:
+        """record_admin：实现审计写入服务；审计失败不阻断业务对应逻辑。
+
+        Args:
+            actor: 参数。（str）
+            action: 参数。（str）
+            target: 参数。（str | None）
+            status: 参数。（str）
+            detail: 参数。（dict[str, Any] | None）
+
+        Returns:
+            None。
+        """
         if self._admin_repository is None:
             return
         try:

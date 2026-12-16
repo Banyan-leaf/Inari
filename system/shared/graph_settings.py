@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · M2 图谱抽取、检索与 outbox 参数
+# 文件：system/shared/graph_settings.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, os
+# 联动：被 composition.bootstrap, composition.runtime, scripts.backfill_graph, scripts.rebuild_graph_projection, tests.integration.test_graph_flow, units.GraphUnit.service 导入
+# 层级：Shared — 配置与公共设施
 """M2 图谱抽取、检索与 outbox 参数。"""
 
 from __future__ import annotations
@@ -6,7 +13,20 @@ from dataclasses import dataclass
 import os
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _env_int(name: str, default: int, minimum: int) -> int:
+    """_env_int：M2 图谱抽取、检索与 outbox 参数的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（int）
+        minimum: 参数。（int）
+
+    Returns:
+        int。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -20,6 +40,16 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 
 def _env_float(name: str, default: float, minimum: float) -> float:
+    """_env_float：M2 图谱抽取、检索与 outbox 参数的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（float）
+        minimum: 参数。（float）
+
+    Returns:
+        float。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -33,6 +63,15 @@ def _env_float(name: str, default: float, minimum: float) -> float:
 
 
 def _env_bool(name: str, default: bool) -> bool:
+    """_env_bool：M2 图谱抽取、检索与 outbox 参数的内部辅助操作。
+
+    Args:
+        name: 名称。（str）
+        default: 参数。（bool）
+
+    Returns:
+        bool。
+    """
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
@@ -46,6 +85,7 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class GraphSettings:
+    """GraphSettings：M2 图谱抽取、检索与 outbox 参数。"""
     enabled: bool = True
     max_hops: int = 2
     max_edges: int = 15
@@ -59,6 +99,11 @@ class GraphSettings:
     reconnect_interval_seconds: float = 30.0
 
     def __post_init__(self) -> None:
+        """__post_init__：M2 图谱抽取、检索与 outbox 参数的内部辅助操作。
+
+        Returns:
+            None。
+        """
         if self.max_hops not in (1, 2):
             raise ValueError("max_hops must be 1 or 2")
         if self.max_edges < 1 or self.max_seed_entities < 1:
@@ -80,6 +125,11 @@ class GraphSettings:
 
     @classmethod
     def from_env(cls) -> "GraphSettings":
+        """from_env：实现M2 图谱抽取、检索与 outbox 参数对应逻辑。
+
+        Returns:
+            'GraphSettings'。
+        """
         return cls(
             enabled=_env_bool("GRAPH_ENABLED", True),
             max_hops=_env_int("GRAPH_MAX_HOPS", 2, minimum=1),

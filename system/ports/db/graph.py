@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象
+# 文件：system/ports/db/graph.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, datetime, ports.memory, typing, uuid
+# 联动：被 ports.graph 导入
+# 层级：L0 — Ports
 """M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
 
 from __future__ import annotations
@@ -12,8 +19,12 @@ from ports.memory import MemoryRecord, MemoryScope
 GraphUsageCallback = Callable[..., Awaitable[None]]
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 @dataclass(frozen=True, slots=True)
 class GraphEntity:
+    """GraphEntity：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     id: UUID
     scope: MemoryScope
     entity_type: str
@@ -25,10 +36,12 @@ class GraphEntity:
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    subject_user_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class GraphRelation:
+    """GraphRelation：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     id: UUID
     scope: MemoryScope
     source_entity_id: UUID
@@ -42,10 +55,12 @@ class GraphRelation:
     created_at: datetime
     updated_at: datetime
     review_status: str = "active"
+    subject_user_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class GraphTriple:
+    """GraphTriple：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     source_id: UUID
     source_name: str
     source_type: str
@@ -59,6 +74,7 @@ class GraphTriple:
 
 @dataclass(frozen=True, slots=True)
 class GraphEntityCandidate:
+    """GraphEntityCandidate：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     key: str
     entity_type: str
     name: str
@@ -70,6 +86,7 @@ class GraphEntityCandidate:
 
 @dataclass(frozen=True, slots=True)
 class GraphRelationCandidate:
+    """GraphRelationCandidate：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     source_key: str
     relation_type: str
     target_key: str
@@ -80,6 +97,7 @@ class GraphRelationCandidate:
 
 @dataclass(frozen=True, slots=True)
 class GraphMemoryLink:
+    """GraphMemoryLink：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     entity_key: str
     memory_id: UUID
     confidence: float = 0.8
@@ -87,6 +105,7 @@ class GraphMemoryLink:
 
 @dataclass(frozen=True, slots=True)
 class MemoryGraphData:
+    """MemoryGraphData：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     memory_id: UUID
     memory_active: bool
     entities: tuple[GraphEntity, ...] = ()
@@ -96,6 +115,7 @@ class MemoryGraphData:
 
 @dataclass(frozen=True, slots=True)
 class GraphExtractJob:
+    """GraphExtractJob：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     id: int
     memory_id: UUID
     scope: MemoryScope
@@ -107,6 +127,7 @@ class GraphExtractJob:
 
 @dataclass(frozen=True, slots=True)
 class GraphOutboxJob:
+    """GraphOutboxJob：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象。"""
     id: int
     memory_id: UUID
     scope: MemoryScope
@@ -115,6 +136,7 @@ class GraphOutboxJob:
 
 
 class GraphRepository(Protocol):
+    """GraphRepository：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象的端口/协议接口。"""
     async def memory_ids_without_outbox(
         self, scope: MemoryScope, memory_ids: Sequence[UUID]
     ) -> list[UUID]: ...
@@ -149,6 +171,7 @@ class GraphRepository(Protocol):
         relations: Sequence[GraphRelationCandidate],
         links: Sequence[GraphMemoryLink],
         memory_ids: Sequence[UUID],
+        subject_user_id: str | None = None,
     ) -> None: ...
 
     async def list_pending_relations(self, limit: int = 50) -> list[dict]: ...
@@ -177,10 +200,14 @@ class GraphRepository(Protocol):
         user_id: str,
         terms: Sequence[str],
         limit: int = 5,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[UUID]: ...
 
 
 class GraphStore(Protocol):
+    """GraphStore：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象的端口/协议接口。"""
     async def ensure_schema(self) -> None: ...
 
     async def ping(self) -> None: ...
@@ -202,12 +229,16 @@ class GraphStore(Protocol):
         seed_entity_ids: Sequence[UUID],
         max_hops: int = 2,
         max_edges: int = 15,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[GraphTriple]: ...
 
     async def close(self) -> None: ...
 
 
 class GraphContextProvider(Protocol):
+    """GraphContextProvider：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象的端口/协议接口。"""
     async def retrieve_block(
         self,
         scope: MemoryScope,

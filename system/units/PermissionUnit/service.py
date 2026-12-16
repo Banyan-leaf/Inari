@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · scope 级工具策略解析（global/group/private/user，deny 优先）
+# 文件：system/units/PermissionUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：typing
+# 联动：被 units.ToolUnit.manager 导入
+# 层级：L2 — 业务单元
 """scope 级工具策略解析（global/group/private/user，deny 优先）。"""
 
 from __future__ import annotations
@@ -5,11 +12,24 @@ from __future__ import annotations
 from typing import Any
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class PermissionService:
+    """PermissionService：scope 级工具策略解析（global/group/private/user，deny 优先）。"""
     def __init__(self) -> None:
+        """初始化实例。"""
         self._policies: dict[tuple[str, str, str], dict[str, Any]] = {}
 
     def set_policies(self, policies: list[dict]) -> None:
+        """set_policies：实现scope 级工具策略解析（global/group/private/user，deny 优先）对应逻辑。
+
+        Args:
+            policies: 参数。（list[dict]）
+
+        Returns:
+            None。
+        """
         normalized: dict[tuple[str, str, str], dict[str, Any]] = {}
         for policy in policies:
             key = (
@@ -25,6 +45,16 @@ class PermissionService:
         self._policies = normalized
 
     def policy_for(self, scope, user_id: str | None, tool_name: str) -> dict:
+        """policy_for：实现scope 级工具策略解析（global/group/private/user，deny 优先）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。
+            user_id: QQ 用户 ID。（str | None）
+            tool_name: 工具名称。（str）
+
+        Returns:
+            dict。
+        """
         keys = [
             ("global", "*", tool_name),
             (scope.type, scope.id, tool_name),

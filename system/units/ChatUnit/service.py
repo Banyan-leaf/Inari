@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 对话单元：占位回复与 M1 真实对话/记忆链路
+# 文件：system/units/ChatUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, core.context.memory_builder, core.context.pipeline, core.dialog.builder, core.dialog.style_guard, core.tool_calling.runner, logging, ports.chat, ports.embedding, ports.graph, ports.llm 等
+# 联动：被 composition.bootstrap, composition.runtime, tests.integration.test_chat_flow, tests.unit.test_m0_core 导入
+# 层级：L2 — 业务单元
 """对话单元：占位回复与 M1 真实对话/记忆链路。"""
 
 from __future__ import annotations
@@ -10,8 +17,9 @@ from uuid import uuid4
 from core.context.memory_builder import MemoryContextBuilder, estimate_tokens
 from core.context.pipeline import ContextPipeline
 from core.dialog.builder import DialogBuilder
+from core.dialog.style_guard import StyleGuard
 from core.tool_calling.runner import run_tool_loop
-from ports.chat import ChatRequest
+from ports.chat import ActorIdentity, ChatRequest
 from ports.embedding import EmbeddingProvider
 from ports.graph import GraphContextProvider
 from ports.llm import LlmClient, LlmMessage, LlmResponse, LlmToolSpec
@@ -39,13 +47,25 @@ from units.LlmUnit.service import LlmService
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class PlaceholderChatService:
     """不调用 LLM，只返回配置中的固定占位回复。"""
 
     def __init__(self, reply: str) -> None:
+        """初始化实例。"""
         self._reply = reply
 
     async def respond(self, request: ChatRequest) -> str:
+        """respond：实现对话单元：占位回复与 M1 真实对话/记忆链路对应逻辑。
+
+        Args:
+            request: 标准化请求对象。（ChatRequest）
+
+        Returns:
+            str。
+        """
         return self._reply
 
 
@@ -71,6 +91,7 @@ class ChatService:
         tool_settings: ToolSettings | None = None,
         llm_unit: LlmService | None = None,
     ) -> None:
+        """初始化实例。"""
         self._llm_unit = llm_unit or LlmService(
             llm=llm, store=store, chat_settings=chat_settings
         )
@@ -94,8 +115,17 @@ class ChatService:
             memory_settings=memory_settings,
         )
         self._dialog = DialogBuilder(system_prompt)
+        self._style_guard = StyleGuard()
 
     async def respond(self, request: ChatRequest) -> str:
+        """respond：实现对话单元：占位回复与 M1 真实对话/记忆链路对应逻辑。
+
+        Args:
+            request: 标准化请求对象。（ChatRequest）
+
+        Returns:
+            str。
+        """
         try:
             scope = MemoryScope.parse(request.scope)
         except ValueError:
@@ -103,6 +133,9 @@ class ChatService:
             return self._chat_settings.fallback_reply
 
         request_id = uuid4().hex
+        identity = request.identity or ActorIdentity(
+            platform="qq", user_id=request.user_id
+        )
         set_request_id(request_id)
         emit_event(
             "chat.start",
@@ -131,8 +164,17 @@ class ChatService:
             bundle.recent_messages,
             request.text,
             prepared.graph_block,
+            identity=identity,
+            group_id=scope.id if scope.type == "group" else None,
+            is_group=scope.type == "group",
         )
-        tool_specs = self._available_tool_specs(scope, request)
+        recent_user_texts = [
+            message.content
+            for message in bundle.recent_messages[-2:]
+            if message.role == "user" and message.content.strip()
+        ]
+        tool_query = "\n".join([*recent_user_texts, request.text])
+        tool_specs = self._available_tool_specs(scope, request, query_text=tool_query)
         approval_ids: list[str] = []
         if tool_specs:
             loop_started = time.perf_counter()
@@ -190,6 +232,42 @@ class ChatService:
             latency_ms=latency_ms,
         )
         reply_text = response.text.strip()
+        if self._chat_settings.style_guard_enabled:
+            guard = self._style_guard.clean(reply_text)
+            initial_flags = list(guard.flags)
+            reply_text = guard.text
+            if self._chat_settings.style_rewrite_enabled and guard.needs_rewrite:
+                rewrite_response, rewrite_latency, rewrite_error = (
+                    await self._llm_unit.rewrite_style(reply_text)
+                )
+                if rewrite_response is not None and rewrite_response.text.strip():
+                    await self._llm_unit.log_usage(
+                        request_id,
+                        scope,
+                        "style_rewrite",
+                        rewrite_response,
+                        rewrite_latency,
+                    )
+                    final_guard = self._style_guard.clean(rewrite_response.text.strip())
+                    reply_text = final_guard.text
+                else:
+                    await self._llm_unit.log_usage(
+                        request_id,
+                        scope,
+                        "style_rewrite",
+                        None,
+                        rewrite_latency,
+                        success=False,
+                        error_type=rewrite_error or "EmptyStyleRewrite",
+                    )
+            emit_event(
+                "style.guard",
+                request_id=request_id,
+                scope=str(scope),
+                flags=initial_flags,
+                remaining_flags=list(self._style_guard.clean(reply_text).flags),
+                changed=reply_text != response.text.strip(),
+            )
         if approval_ids:
             unique_approvals = list(dict.fromkeys(approval_ids))
             hints = "；".join(
@@ -222,13 +300,30 @@ class ChatService:
         return reply_text
 
     def _available_tool_specs(
-        self, scope: MemoryScope, request: ChatRequest
+        self,
+        scope: MemoryScope,
+        request: ChatRequest,
+        *,
+        query_text: str | None = None,
     ) -> list[LlmToolSpec]:
+        """_available_tool_specs：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            request: 标准化请求对象。（ChatRequest）
+            query_text: 参数。（str | None）
+
+        Returns:
+            list[LlmToolSpec]。
+        """
         if not self._tool_settings.enabled or self._tool_manager is None:
             return []
         try:
             return self._tool_manager.list_tool_specs(
-                scope=scope, is_admin=request.is_admin, user_id=request.user_id
+                scope=scope,
+                is_admin=request.is_admin,
+                user_id=request.user_id,
+                query=query_text or request.text,
             )
         except Exception as exc:  # noqa: BLE001 - tools degrade to plain chat
             logger.warning("tool listing failed: %s", type(exc).__name__)
@@ -242,6 +337,18 @@ class ChatService:
         request: ChatRequest,
         request_id: str,
     ) -> tuple[LlmResponse | None, int, str | None, list[str]]:
+        """_chat_with_tools：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            messages: 消息列表。（list[LlmMessage]）
+            tool_specs: 参数。（list[LlmToolSpec]）
+            scope: 记忆作用域。（MemoryScope）
+            request: 标准化请求对象。（ChatRequest）
+            request_id: 参数。（str）
+
+        Returns:
+            tuple[LlmResponse | None, int, str | None, list[str]]。
+        """
         return await run_tool_loop(
             messages=messages,
             tool_specs=tool_specs,
@@ -266,6 +373,21 @@ class ChatService:
         metadata: dict,
         reasoning_content: str | None = None,
     ) -> StoredMessage | None:
+        """_safe_add_message：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            request: 标准化请求对象。（ChatRequest）
+            role: 参数。（str）
+            content: 参数。（str）
+            source_msg_id: 参数。（int | None）
+            token_count: 参数。（int | None）
+            metadata: 参数。（dict）
+            reasoning_content: 参数。（str | None）
+
+        Returns:
+            StoredMessage | None。
+        """
         try:
             return await self._store.add_message(
                 scope=scope,
@@ -290,6 +412,19 @@ class ChatService:
         memory_ids: tuple,
         request_id: str,
     ) -> tuple[StoredMessage | None, StoredMessage | None]:
+        """_safe_persist_turn：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            request: 标准化请求对象。（ChatRequest）
+            reply_text: 参数。（str）
+            response: 模型响应。（LlmResponse）
+            memory_ids: 参数。（tuple）
+            request_id: 参数。（str）
+
+        Returns:
+            tuple[StoredMessage | None, StoredMessage | None]。
+        """
         user_record = await self._safe_add_message(
             scope=scope,
             request=request,
@@ -332,6 +467,19 @@ class ChatService:
         response: LlmResponse,
         request_id: str,
     ) -> None:
+        """_safe_log_retrieval：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            query_text: 参数。（str）
+            injected_tokens: 参数。（int）
+            hits: 参数。
+            response: 模型响应。（LlmResponse）
+            request_id: 参数。（str）
+
+        Returns:
+            None。
+        """
         scores = {
             str(hit.memory.id): {
                 "score": hit.score,
@@ -366,6 +514,18 @@ class ChatService:
         assistant_record: StoredMessage,
         request_id: str,
     ) -> None:
+        """_safe_enqueue_turn_job：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            request: 标准化请求对象。（ChatRequest）
+            user_record: 参数。（StoredMessage）
+            assistant_record: 参数。（StoredMessage）
+            request_id: 参数。（str）
+
+        Returns:
+            None。
+        """
         try:
             await self._store.enqueue_turn_job(
                 scope=scope,
@@ -415,6 +575,14 @@ class ChatService:
         return processed
 
     async def _process_turn_job(self, job: TurnJob) -> None:
+        """_process_turn_job：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            job: 参数。（TurnJob）
+
+        Returns:
+            None。
+        """
         messages = await self._store.get_messages_by_ids(
             job.scope, [job.user_message_id, job.assistant_message_id]
         )
@@ -434,6 +602,15 @@ class ChatService:
     async def _maybe_update_summary(
         self, scope: MemoryScope, request_id: str | None
     ) -> None:
+        """_maybe_update_summary：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            request_id: 参数。（str | None）
+
+        Returns:
+            None。
+        """
         if not self._memory_settings.summary_enabled:
             return
         existing = await self._store.get_summary_record(scope)
@@ -497,8 +674,20 @@ class ChatService:
         user_message: StoredMessage,
         assistant_message: StoredMessage,
     ) -> None:
+        """_extract_and_store：对话单元：占位回复与 M1 真实对话/记忆链路的内部辅助操作。
+
+        Args:
+            job: 参数。（TurnJob）
+            user_message: 参数。（StoredMessage）
+            assistant_message: 参数。（StoredMessage）
+
+        Returns:
+            None。
+        """
         existing_candidates = await self._context.candidate_memories(
-            job.scope, user_message.content
+            job.scope,
+            user_message.content,
+            subject_user_id=job.user_id if job.scope.type == "group" else None,
         )
         explicit = is_explicit_remember(user_message.content)
         started = time.perf_counter()
@@ -549,7 +738,11 @@ class ChatService:
         superseded = 0
         target_records: list[MemoryRecord] = []
         for item, embedding in zip(items, embeddings):
-            existing = await self._store.find_exact_memory(job.scope, item.content)
+            existing = await self._store.find_exact_memory(
+                job.scope,
+                item.content,
+                subject_user_id=job.user_id if job.scope.type == "group" else None,
+            )
             if existing is not None:
                 target_id = existing.id
                 target_records.append(existing)
@@ -647,4 +840,9 @@ class ChatService:
         return await asyncio.wait_for(_drain(), timeout)
 
     async def aclose(self) -> None:
+        """aclose：实现对话单元：占位回复与 M1 真实对话/记忆链路对应逻辑。
+
+        Returns:
+            None。
+        """
         return None

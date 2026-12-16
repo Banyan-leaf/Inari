@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 调度单元：同用户防抖、用户冷却、单群串行与并发控制
+# 文件：system/units/SchedulerUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, logging, ports.scheduler, time
+# 联动：被 composition.bootstrap, tests.unit.test_scheduler 导入
+# 层级：L2 — 业务单元
 """调度单元：同用户防抖、用户冷却、单群串行与并发控制。"""
 
 from __future__ import annotations
@@ -11,7 +18,11 @@ from ports.scheduler import ChatAction
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class ChatScheduler:
+    """ChatScheduler：调度单元：同用户防抖、用户冷却、单群串行与并发控制。"""
     def __init__(
         self,
         *,
@@ -19,6 +30,7 @@ class ChatScheduler:
         cooldown_seconds: float = 10.0,
         group_serialize: bool = True,
     ) -> None:
+        """初始化实例。"""
         if debounce_seconds < 0 or cooldown_seconds < 0:
             raise ValueError("debounce and cooldown must be >= 0")
         self._debounce_seconds = debounce_seconds
@@ -37,6 +49,17 @@ class ChatScheduler:
         user_id: str,
         is_group: bool,
     ) -> None:
+        """submit：实现调度单元：同用户防抖、用户冷却、单群串行与并发控制对应逻辑。
+
+        Args:
+            action: 参数。（ChatAction）
+            scope: 记忆作用域。（str）
+            user_id: QQ 用户 ID。（str）
+            is_group: 参数。（bool）
+
+        Returns:
+            None。
+        """
         if is_group and self._debounce_seconds > 0:
             key = f"{scope}:{user_id}"
             previous = self._pending.pop(key, None)
@@ -48,6 +71,14 @@ class ChatScheduler:
         self._spawn(self._execute(scope, user_id, action, is_group=is_group))
 
     def _spawn(self, coro) -> asyncio.Task[None]:
+        """_spawn：调度单元：同用户防抖、用户冷却、单群串行与并发控制的内部辅助操作。
+
+        Args:
+            coro: 参数。
+
+        Returns:
+            asyncio.Task[None]。
+        """
         task = asyncio.create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -60,6 +91,17 @@ class ChatScheduler:
         user_id: str,
         action: ChatAction,
     ) -> None:
+        """_debounced：调度单元：同用户防抖、用户冷却、单群串行与并发控制的内部辅助操作。
+
+        Args:
+            key: 参数。（str）
+            scope: 记忆作用域。（str）
+            user_id: QQ 用户 ID。（str）
+            action: 参数。（ChatAction）
+
+        Returns:
+            None。
+        """
         try:
             await asyncio.sleep(self._debounce_seconds)
         except asyncio.CancelledError:
@@ -76,6 +118,17 @@ class ChatScheduler:
         *,
         is_group: bool,
     ) -> None:
+        """_execute：调度单元：同用户防抖、用户冷却、单群串行与并发控制的内部辅助操作。
+
+        Args:
+            scope: 记忆作用域。（str）
+            user_id: QQ 用户 ID。（str）
+            action: 参数。（ChatAction）
+            is_group: 参数。（bool）
+
+        Returns:
+            None。
+        """
         now = time.monotonic()
         if self._cooldown_seconds > 0:
             last = self._last_run.get(user_id)
@@ -96,6 +149,11 @@ class ChatScheduler:
             logger.warning("scheduled chat action failed: %s", type(exc).__name__)
 
     async def close(self) -> None:
+        """close：实现调度单元：同用户防抖、用户冷却、单群串行与并发控制对应逻辑。
+
+        Returns:
+            None。
+        """
         tasks = list(self._tasks)
         for task in tasks:
             task.cancel()

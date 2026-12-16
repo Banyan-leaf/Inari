@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_llm_and_extraction
+# 文件：system/tests/unit/test_llm_and_extraction.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.ai.deepseek, adapters.driving.onebot.handlers, datetime, httpx, json, ports.llm, ports.memory, shared.llm_settings, units.MemoryUnit.extraction, units.MemoryUnit.query_rewrite 等
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/unit/test_llm_and_extraction.py。"""
 from __future__ import annotations
 
 import json
@@ -16,12 +25,23 @@ from units.MemoryUnit.extraction import MemoryExtractor, is_explicit_remember
 from units.MemoryUnit.query_rewrite import QueryRewriter
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class FakeLlm:
+    """FakeLlm：test_llm_and_extraction。"""
     def __init__(self, responses):
+        """初始化实例。"""
         self.responses = list(responses)
         self.calls = []
 
     async def chat(self, messages, **kwargs):
+        """chat：实现test_llm_and_extraction对应逻辑。
+
+        Args:
+            messages: 消息列表。
+            kwargs: 可变关键字参数。
+        """
         self.calls.append((list(messages), kwargs))
         response = self.responses.pop(0)
         if isinstance(response, Exception):
@@ -29,10 +49,24 @@ class FakeLlm:
         return response
 
     async def aclose(self) -> None:
+        """aclose：实现test_llm_and_extraction对应逻辑。
+
+        Returns:
+            None。
+        """
         return None
 
 
 def _response(text: str, reasoning_content: str | None = None) -> LlmResponse:
+    """_response：test_llm_and_extraction的内部辅助操作。
+
+    Args:
+        text: 文本内容。（str）
+        reasoning_content: 参数。（str | None）
+
+    Returns:
+        LlmResponse。
+    """
     return LlmResponse(
         text=text,
         model="fake",
@@ -45,6 +79,14 @@ def _response(text: str, reasoning_content: str | None = None) -> LlmResponse:
 
 
 def _memory_record(content: str) -> MemoryRecord:
+    """_memory_record：test_llm_and_extraction的内部辅助操作。
+
+    Args:
+        content: 参数。（str）
+
+    Returns:
+        MemoryRecord。
+    """
     now = datetime.now(timezone.utc)
     return MemoryRecord(
         id=uuid4(),
@@ -67,7 +109,9 @@ def _memory_record(content: str) -> MemoryRecord:
 
 
 class DeepSeekClientTest(unittest.IsolatedAsyncioTestCase):
+    """DeepSeekClientTest：测试用例集合。"""
     async def test_payload_enables_low_thinking_and_selects_model(self) -> None:
+        """测试用例：test_payload_enables_low_thinking_and_selects_model。"""
         seen = {}
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -127,6 +171,7 @@ class DeepSeekClientTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.total_tokens, 18)
 
     async def test_sends_tools_and_parses_tool_calls(self) -> None:
+        """测试用例：test_sends_tools_and_parses_tool_calls。"""
         seen = {}
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -199,6 +244,7 @@ class DeepSeekClientTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("max_tokens", payload)
 
     async def test_http_error_raises_without_key(self) -> None:
+        """测试用例：test_http_error_raises_without_key。"""
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(500, json={"error": {"message": "boom"}})
 
@@ -219,7 +265,9 @@ class DeepSeekClientTest(unittest.IsolatedAsyncioTestCase):
 
 
 class MemoryExtractorTest(unittest.IsolatedAsyncioTestCase):
+    """MemoryExtractorTest：测试用例集合。"""
     async def test_parses_and_validates_memories(self) -> None:
+        """测试用例：test_parses_and_validates_memories。"""
         payload = {
             "memories": [
                 {
@@ -280,6 +328,7 @@ class MemoryExtractorTest(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_explicit_remember_boosts_confidence(self) -> None:
+        """测试用例：test_explicit_remember_boosts_confidence。"""
         self.assertTrue(is_explicit_remember("记住我喜欢喝美式咖啡"))
         self.assertTrue(is_explicit_remember("请记住我住在上海"))
         self.assertTrue(is_explicit_remember("remember that I like coffee"))
@@ -309,6 +358,7 @@ class MemoryExtractorTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(result.memories[0].importance, 0.7)
 
     async def test_supersedes_accepts_only_existing_ids(self) -> None:
+        """测试用例：test_supersedes_accepts_only_existing_ids。"""
         existing = _memory_record("用户住在北京")
         unknown_id = uuid4()
         payload = {
@@ -337,7 +387,9 @@ class MemoryExtractorTest(unittest.IsolatedAsyncioTestCase):
 
 
 class QueryRewriterTest(unittest.IsolatedAsyncioTestCase):
+    """QueryRewriterTest：测试用例集合。"""
     async def test_rewrites_and_dedupes_keywords(self) -> None:
+        """测试用例：test_rewrites_and_dedupes_keywords。"""
         raw = json.dumps(
             {"query": "用户喜欢喝什么咖啡", "keywords": ["咖啡", "美式咖啡", "咖啡"]},
             ensure_ascii=False,
@@ -365,6 +417,7 @@ class QueryRewriterTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("max_tokens", llm.calls[0][1])
 
     async def test_falls_back_on_error(self) -> None:
+        """测试用例：test_falls_back_on_error。"""
         llm = FakeLlm([LlmError("boom")])
         rewriter = QueryRewriter(llm, "检索查询改写器")
         rewritten = await rewriter.rewrite("原消息", [])
@@ -373,7 +426,9 @@ class QueryRewriterTest(unittest.IsolatedAsyncioTestCase):
 
 
 class SplitReplyTextTest(unittest.TestCase):
+    """SplitReplyTextTest：测试用例集合。"""
     def test_splits_long_text(self) -> None:
+        """测试用例：test_splits_long_text。"""
         text = ("第一段" * 300) + "\n" + ("第二段" * 300)
         chunks = split_reply_text(text, limit=200)
         self.assertGreater(len(chunks), 1)
@@ -381,6 +436,7 @@ class SplitReplyTextTest(unittest.TestCase):
         self.assertEqual("".join(chunks).replace("\n", ""), text.replace("\n", ""))
 
     def test_empty_text(self) -> None:
+        """测试用例：test_empty_text。"""
         self.assertEqual(split_reply_text("   "), [])
 
 

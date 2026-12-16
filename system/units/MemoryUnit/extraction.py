@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令
+# 文件：system/units/MemoryUnit/extraction.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：dataclasses, math, ports.llm, ports.memory, re, shared.json_parse, time, typing, uuid
+# 联动：被 composition.runtime, tests.integration.test_chat_flow, tests.unit.test_llm_and_extraction, units.ChatUnit.service 导入
+# 层级：L2 — 业务单元
 """基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令。"""
 
 from __future__ import annotations
@@ -16,8 +23,12 @@ from shared.json_parse import parse_json_object
 ALLOWED_KINDS = {"fact", "preference", "event", "relation"}
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 @dataclass(frozen=True, slots=True)
 class ExtractedMemory:
+    """ExtractedMemory：基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令。"""
     content: str
     kind: str
     importance: float
@@ -38,6 +49,14 @@ _EXPLICIT_REMEMBER_PREFIXES = (
 
 
 def is_explicit_remember(text: str) -> bool:
+    """is_explicit_remember：实现基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令对应逻辑。
+
+    Args:
+        text: 文本内容。（str）
+
+    Returns:
+        bool。
+    """
     stripped = text.strip()
     if not stripped:
         return False
@@ -48,12 +67,22 @@ def is_explicit_remember(text: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class ExtractionResult:
+    """ExtractionResult：基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令。"""
     memories: list[ExtractedMemory]
     usage: LlmResponse | None = None
     latency_ms: int = 0
 
 
 def _clamp(value: object, default: float) -> float:
+    """_clamp：基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令的内部辅助操作。
+
+    Args:
+        value: 参数。（object）
+        default: 参数。（float）
+
+    Returns:
+        float。
+    """
     try:
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
@@ -64,6 +93,15 @@ def _clamp(value: object, default: float) -> float:
 
 
 def _clean_content(value: object, max_chars: int) -> str:
+    """_clean_content：基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令的内部辅助操作。
+
+    Args:
+        value: 参数。（object）
+        max_chars: 参数。（int）
+
+    Returns:
+        str。
+    """
     if not isinstance(value, str):
         return ""
     content = re.sub(r"\s+", " ", value).strip()
@@ -75,6 +113,15 @@ def _clean_content(value: object, max_chars: int) -> str:
 
 
 def _parse_supersedes(raw: object, allowed: set[UUID]) -> tuple[UUID, ...]:
+    """_parse_supersedes：基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令的内部辅助操作。
+
+    Args:
+        raw: 参数。（object）
+        allowed: 参数。（set[UUID]）
+
+    Returns:
+        tuple[UUID, ...]。
+    """
     if not isinstance(raw, list):
         return ()
     result: list[UUID] = []
@@ -89,6 +136,7 @@ def _parse_supersedes(raw: object, allowed: set[UUID]) -> tuple[UUID, ...]:
 
 
 class MemoryExtractor:
+    """MemoryExtractor：基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令。"""
     def __init__(
         self,
         llm: LlmClient,
@@ -98,6 +146,7 @@ class MemoryExtractor:
         max_items: int = 5,
         max_content_chars: int = 200,
     ) -> None:
+        """初始化实例。"""
         self._llm = llm
         self._system_prompt = system_prompt
         self._min_confidence = min_confidence
@@ -114,6 +163,19 @@ class MemoryExtractor:
         existing_memories: Sequence[MemoryRecord] = (),
         explicit: bool = False,
     ) -> ExtractionResult:
+        """extract：实现基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            user_text: 参数。（str）
+            assistant_text: 参数。（str）
+            existing_memories: 参数。（Sequence[MemoryRecord]）
+            explicit: 参数。（bool）
+
+        Returns:
+            ExtractionResult。
+        """
         existing = list(existing_memories)
         existing_lines = [
             f'<memory id="{memory.id}" kind="{memory.kind}">{memory.content}</memory>'

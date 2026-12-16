@@ -69,13 +69,13 @@
 
 ## 备份与恢复
 
-- 备份脚本：`scripts/backup.sh`
+- 备份脚本：`system/scripts/backup.sh`
   - PostgreSQL：`pg_dump -Fc --no-owner --no-privileges`
   - Neo4j：停止 Neo4j 容器后执行 `neo4j-admin database dump neo4j`，再启动并等待 healthy
   - 环境：复制 `.env` 为 `env.backup`（含密钥，必须限制访问）
   - 产物：`docker/data/backups/<timestamp>/`，含 `postgres.dump`、`neo4j.dump`、`env.backup`、`SHA256SUMS`
   - 轮转：保留最新 7 份 + 4 个 ISO 周快照
-- 恢复脚本：`scripts/restore.sh`
+- 恢复脚本：`system/scripts/restore.sh`
   - `--drill`：PostgreSQL 恢复到临时库并核对 `schema_migrations`；Neo4j 先 load 到临时卷，再启动临时实例并执行查询；结束后清理临时库/容器/卷。
   - `--yes`：需要 `RESTORE_CONFIRM=YES`；停止 nonebot 与 Neo4j，恢复数据库，再启动服务。不会自动覆盖当前 `.env`。
 
@@ -102,7 +102,7 @@
 - MCP server 支持控制台数据库 CRUD/启停/刷新；`.env` 中的 server 仍为只读来源。当前已接入 Composio/SEEDGAR/Context7（环境来源），后台 worker 会按 `MCP_RECONNECT_INTERVAL_SECONDS` 自动重连失败/熔断 server。
 - 数据库 MCP server 的敏感 env/headers 只接受 `env:VARIABLE` 引用；真实外部 MCP 密钥目前只放在根级 `.env`。API 与配置快照已脱敏，数据库访问权限仍需保护。
 - 配置快照支持 diff 与回滚，回滚范围包含数据库工具开关、工具策略、数据库 MCP server 配置；环境来源 MCP、模型、提示词不随快照回滚。数据库 MCP server 的 URL 不允许携带凭据或查询参数，敏感 env/header 必须使用 `env:VARIABLE`。
-- 备份入口 `scripts/backup.sh` 为手动执行；`scripts/backup_cron.sh` 提供互斥锁与日志，适合加入 crontab/systemd timer（仓库不自动修改宿主机调度器）。
+- 备份入口 `system/scripts/backup.sh` 为手动执行；`system/scripts/backup_cron.sh` 提供互斥锁与日志，适合加入 crontab/systemd timer（仓库不自动修改宿主机调度器）。
 - 生产恢复脚本已提供，但自动化验收只执行 `--drill`；生产 `--yes` 需要维护窗口。
 - 当前 MCP 工具已支持策略、健康状态、缓存、重试、熔断与后台自动重连。
 

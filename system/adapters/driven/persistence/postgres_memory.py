@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）
+# 文件：system/adapters/driven/persistence/postgres_memory.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncpg, json, math, ports.memory, typing, uuid
+# 联动：被 composition.runtime, scripts.backfill_graph, scripts.eval_memory, scripts.rebuild_graph_projection, scripts.reindex_embeddings, tests.integration.test_chat_flow 等 导入
+# 层级：Adapter — Driven / persistence
 """PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）。"""
 
 from __future__ import annotations
@@ -38,7 +45,18 @@ token_count, metadata, created_at, reasoning_content
 """
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _vector_literal(values: list[float]) -> str:
+    """_vector_literal：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        values: 参数。（list[float]）
+
+    Returns:
+        str。
+    """
     if not values:
         raise ValueError("embedding must not be empty")
     parts: list[str] = []
@@ -51,10 +69,26 @@ def _vector_literal(values: list[float]) -> str:
 
 
 def _jsonb(metadata: dict[str, Any] | None) -> str:
+    """_jsonb：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        metadata: 参数。（dict[str, Any] | None）
+
+    Returns:
+        str。
+    """
     return json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True)
 
 
 def _loads_json(value: Any) -> dict[str, Any]:
+    """_loads_json：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        value: 参数。（Any）
+
+    Returns:
+        dict[str, Any]。
+    """
     if isinstance(value, dict):
         return value
     if isinstance(value, str) and value:
@@ -65,10 +99,26 @@ def _loads_json(value: Any) -> dict[str, Any]:
 
 
 def _scope_from_row(row: asyncpg.Record) -> MemoryScope:
+    """_scope_from_row：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        MemoryScope。
+    """
     return MemoryScope(type=row["scope_type"], id=row["scope_id"])
 
 
 def _row_to_message(row: asyncpg.Record) -> StoredMessage:
+    """_row_to_message：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        StoredMessage。
+    """
     return StoredMessage(
         id=int(row["id"]),
         scope=_scope_from_row(row),
@@ -84,6 +134,14 @@ def _row_to_message(row: asyncpg.Record) -> StoredMessage:
 
 
 def _row_to_memory(row: asyncpg.Record) -> MemoryRecord:
+    """_row_to_memory：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        MemoryRecord。
+    """
     return MemoryRecord(
         id=row["id"],
         scope=_scope_from_row(row),
@@ -107,6 +165,14 @@ def _row_to_memory(row: asyncpg.Record) -> MemoryRecord:
 
 
 def _row_to_summary(row: asyncpg.Record) -> ConversationSummary:
+    """_row_to_summary：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        ConversationSummary。
+    """
     return ConversationSummary(
         content=str(row["content"]),
         token_count=row["token_count"],
@@ -115,6 +181,14 @@ def _row_to_summary(row: asyncpg.Record) -> ConversationSummary:
 
 
 def _row_to_turn_job(row: asyncpg.Record) -> TurnJob:
+    """_row_to_turn_job：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        row: 参数。（asyncpg.Record）
+
+    Returns:
+        TurnJob。
+    """
     return TurnJob(
         id=int(row["id"]),
         request_id=row["request_id"],
@@ -128,6 +202,14 @@ def _row_to_turn_job(row: asyncpg.Record) -> TurnJob:
 
 
 def _updated_count(status: str) -> int:
+    """_updated_count：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+    Args:
+        status: 参数。（str）
+
+    Returns:
+        int。
+    """
     try:
         return int(status.rsplit(" ", 1)[-1])
     except (ValueError, IndexError):
@@ -138,6 +220,7 @@ class PostgresMemoryStore:
     """每个查询都显式带 scope，避免跨群/私聊泄漏。"""
 
     def __init__(self, pool: asyncpg.Pool) -> None:
+        """初始化实例。"""
         self._pool = pool
 
     async def add_message(
@@ -152,6 +235,21 @@ class PostgresMemoryStore:
         metadata: dict[str, Any] | None = None,
         reasoning_content: str | None = None,
     ) -> StoredMessage:
+        """add_message：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            role: 参数。（str）
+            content: 参数。（str）
+            source_msg_id: 参数。（int | None）
+            token_count: 参数。（int | None）
+            metadata: 参数。（dict[str, Any] | None）
+            reasoning_content: 参数。（str | None）
+
+        Returns:
+            StoredMessage。
+        """
         if not content.strip():
             raise ValueError("message content must not be empty")
         row = await self._pool.fetchrow(
@@ -177,6 +275,15 @@ class PostgresMemoryStore:
     async def recent_messages(
         self, scope: MemoryScope, limit: int = 8
     ) -> list[StoredMessage]:
+        """recent_messages：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            limit: 参数。（int）
+
+        Returns:
+            list[StoredMessage]。
+        """
         if limit <= 0:
             return []
         rows = await self._pool.fetch(
@@ -208,6 +315,24 @@ class PostgresMemoryStore:
         metadata: dict[str, Any] | None = None,
         reasoning_content: str | None = None,
     ) -> MemoryRecord:
+        """add_memory：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            content: 参数。（str）
+            kind: 参数。（str）
+            subject_user_id: 参数。（str | None）
+            embedding: 参数。（list[float] | None）
+            embedding_model: 参数。（str | None）
+            importance: 参数。（float）
+            confidence: 参数。（float）
+            source_message_ids: 参数。（list[int] | None）
+            metadata: 参数。（dict[str, Any] | None）
+            reasoning_content: 参数。（str | None）
+
+        Returns:
+            MemoryRecord。
+        """
         if not content.strip():
             raise ValueError("memory content must not be empty")
         if not 0.0 <= importance <= 1.0:
@@ -254,8 +379,35 @@ class PostgresMemoryStore:
         return _row_to_memory(row)
 
     async def find_exact_memory(
-        self, scope: MemoryScope, content: str
+        self,
+        scope: MemoryScope,
+        content: str,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> MemoryRecord | None:
+        """find_exact_memory：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            content: 参数。（str）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            MemoryRecord | None。
+        """
+        args: list[Any] = [scope.type, scope.id, content]
+        subject_filter = ""
+        if subject_user_id is not None:
+            args.append(subject_user_id)
+            placeholder = f"${len(args)}"
+            if include_shared:
+                subject_filter = (
+                    f" AND (subject_user_id = {placeholder} OR subject_user_id IS NULL)"
+                )
+            else:
+                subject_filter = f" AND subject_user_id = {placeholder}"
         row = await self._pool.fetchrow(
             f"""
             SELECT {_MEMORY_COLUMNS}
@@ -264,12 +416,11 @@ class PostgresMemoryStore:
               AND scope_id = $2
               AND is_active
               AND content = $3
+              {subject_filter}
             ORDER BY created_at DESC
             LIMIT 1
             """,
-            scope.type,
-            scope.id,
-            content,
+            *args,
         )
         return _row_to_memory(row) if row is not None else None
 
@@ -279,7 +430,22 @@ class PostgresMemoryStore:
         embedding: list[float],
         limit: int = 20,
         embedding_model: str | None = None,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[ScoredMemory]:
+        """vector_search：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            embedding: 参数。（list[float]）
+            limit: 参数。（int）
+            embedding_model: 参数。（str | None）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            list[ScoredMemory]。
+        """
         if limit <= 0:
             return []
         vector = _vector_literal(embedding)
@@ -287,6 +453,16 @@ class PostgresMemoryStore:
         # 与 HNSW 表达式索引 ((embedding::vector(N)) vector_cosine_ops) 对齐。
         distance = f"(embedding::vector({vector_dim}) <=> $3::vector({vector_dim}))"
         args: list[Any] = [scope.type, scope.id, vector, vector_dim]
+        subject_filter = ""
+        if subject_user_id is not None:
+            args.append(subject_user_id)
+            placeholder = f"${len(args)}"
+            if include_shared:
+                subject_filter = (
+                    f" AND (subject_user_id = {placeholder} OR subject_user_id IS NULL)"
+                )
+            else:
+                subject_filter = f" AND subject_user_id = {placeholder}"
         model_filter = ""
         if embedding_model:
             args.append(embedding_model)
@@ -305,6 +481,7 @@ class PostgresMemoryStore:
               AND embedding IS NOT NULL
               AND embedding_dim = $4
               {model_filter}
+              {subject_filter}
             ORDER BY {distance} ASC
             LIMIT {limit_placeholder}
             """,
@@ -320,13 +497,40 @@ class PostgresMemoryStore:
         scope: MemoryScope,
         keywords: list[str],
         limit: int = 20,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[ScoredMemory]:
+        """keyword_search：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            keywords: 参数。（list[str]）
+            limit: 参数。（int）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            list[ScoredMemory]。
+        """
         if limit <= 0:
             return []
         terms = [term.strip() for term in keywords if term and term.strip()]
         if not terms:
             return []
 
+        args: list[Any] = [scope.type, scope.id, terms]
+        subject_filter = ""
+        if subject_user_id is not None:
+            args.append(subject_user_id)
+            placeholder = f"${len(args)}"
+            if include_shared:
+                subject_filter = (
+                    f" AND (m.subject_user_id = {placeholder} OR m.subject_user_id IS NULL)"
+                )
+            else:
+                subject_filter = f" AND m.subject_user_id = {placeholder}"
+        limit_placeholder = f"${len(args) + 1}"
+        args.append(limit)
         rows = await self._pool.fetch(
             f"""
             SELECT {_MEMORY_COLUMNS_M},
@@ -342,18 +546,16 @@ class PostgresMemoryStore:
             WHERE m.scope_type = $1
               AND m.scope_id = $2
               AND m.is_active
+              {subject_filter}
               AND (
                   position(lower(terms.term) in lower(m.content)) > 0
                   OR similarity(m.content, terms.term) >= 0.08
               )
             GROUP BY m.id
             ORDER BY score DESC, m.importance DESC, m.created_at DESC
-            LIMIT $4
+            LIMIT {limit_placeholder}
             """,
-            scope.type,
-            scope.id,
-            terms,
-            limit,
+            *args,
         )
         return [
             ScoredMemory(memory=_row_to_memory(row), score=float(row["score"]))
@@ -367,6 +569,17 @@ class PostgresMemoryStore:
         include_inactive: bool = False,
         subject_user_id: str | None = None,
     ) -> list[MemoryRecord]:
+        """list_memories：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            limit: 参数。（int）
+            include_inactive: 参数。（bool）
+            subject_user_id: 参数。（str | None）
+
+        Returns:
+            list[MemoryRecord]。
+        """
         if limit <= 0:
             return []
         rows = await self._pool.fetch(
@@ -391,6 +604,15 @@ class PostgresMemoryStore:
     async def get_memory(
         self, scope: MemoryScope, memory_id: UUID
     ) -> MemoryRecord | None:
+        """get_memory：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_id: 参数。（UUID）
+
+        Returns:
+            MemoryRecord | None。
+        """
         row = await self._pool.fetchrow(
             f"""
             SELECT {_MEMORY_COLUMNS}
@@ -413,6 +635,17 @@ class PostgresMemoryStore:
         embedding: list[float],
         embedding_model: str,
     ) -> bool:
+        """update_memory_embedding：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_id: 参数。（UUID）
+            embedding: 参数。（list[float]）
+            embedding_model: 参数。（str）
+
+        Returns:
+            bool。
+        """
         status = await self._pool.execute(
             """
             UPDATE memories
@@ -443,6 +676,18 @@ class PostgresMemoryStore:
         importance: float,
         metadata: dict[str, Any] | None = None,
     ) -> bool:
+        """boost_memory：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_id: 参数。（UUID）
+            confidence: 参数。（float）
+            importance: 参数。（float）
+            metadata: 参数。（dict[str, Any] | None）
+
+        Returns:
+            bool。
+        """
         status = await self._pool.execute(
             """
             UPDATE memories
@@ -465,6 +710,15 @@ class PostgresMemoryStore:
         return status.endswith(" 1")
 
     async def _refresh_relation(self, conn: asyncpg.Connection, relation_id: UUID) -> None:
+        """_refresh_relation：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+        Args:
+            conn: 参数。（asyncpg.Connection）
+            relation_id: 参数。（UUID）
+
+        Returns:
+            None。
+        """
         await conn.execute(
             """
             UPDATE graph_relations r
@@ -490,6 +744,16 @@ class PostgresMemoryStore:
     async def _on_memories_deactivated(
         self, conn: asyncpg.Connection, scope: MemoryScope, memory_ids: list[UUID]
     ) -> None:
+        """_on_memories_deactivated：PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）的内部辅助操作。
+
+        Args:
+            conn: 参数。（asyncpg.Connection）
+            scope: 记忆作用域。（MemoryScope）
+            memory_ids: 参数。（list[UUID]）
+
+        Returns:
+            None。
+        """
         if not memory_ids:
             return
         rows = await conn.fetch(
@@ -525,6 +789,16 @@ class PostgresMemoryStore:
         memory_id: UUID,
         new_memory_id: UUID,
     ) -> bool:
+        """supersede_memory：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_id: 参数。（UUID）
+            new_memory_id: 参数。（UUID）
+
+        Returns:
+            bool。
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 row = await conn.fetchrow(
@@ -551,6 +825,15 @@ class PostgresMemoryStore:
                 return True
 
     async def deactivate_memory(self, scope: MemoryScope, memory_id: UUID) -> bool:
+        """deactivate_memory：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            memory_id: 参数。（UUID）
+
+        Returns:
+            bool。
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 row = await conn.fetchrow(
@@ -577,6 +860,15 @@ class PostgresMemoryStore:
     async def forget_memories(
         self, scope: MemoryScope, subject_user_id: str | None = None
     ) -> int:
+        """forget_memories：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            subject_user_id: 参数。（str | None）
+
+        Returns:
+            int。
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 rows = await conn.fetch(
@@ -601,6 +893,14 @@ class PostgresMemoryStore:
                 return len(memory_ids)
 
     async def get_summary(self, scope: MemoryScope) -> str | None:
+        """get_summary：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+
+        Returns:
+            str | None。
+        """
         return await self._pool.fetchval(
             """
             SELECT content
@@ -614,6 +914,14 @@ class PostgresMemoryStore:
     async def get_summary_record(
         self, scope: MemoryScope
     ) -> ConversationSummary | None:
+        """get_summary_record：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+
+        Returns:
+            ConversationSummary | None。
+        """
         row = await self._pool.fetchrow(
             """
             SELECT content, token_count, through_message_id
@@ -632,6 +940,17 @@ class PostgresMemoryStore:
         token_count: int | None = None,
         through_message_id: int | None = None,
     ) -> None:
+        """upsert_summary：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            content: 参数。（str）
+            token_count: 参数。（int | None）
+            through_message_id: 参数。（int | None）
+
+        Returns:
+            None。
+        """
         if not content.strip():
             raise ValueError("summary content must not be empty")
         await self._pool.execute(
@@ -662,6 +981,19 @@ class PostgresMemoryStore:
         injected_tokens: int,
         request_id: str | None = None,
     ) -> None:
+        """log_retrieval：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            query_text: 参数。（str）
+            memory_ids: 参数。（list[UUID]）
+            scores: 参数。（dict[str, Any]）
+            injected_tokens: 参数。（int）
+            request_id: 参数。（str | None）
+
+        Returns:
+            None。
+        """
         await self._pool.execute(
             """
             INSERT INTO retrieval_logs
@@ -684,6 +1016,16 @@ class PostgresMemoryStore:
         after_message_id: int | None,
         limit: int = 30,
     ) -> list[StoredMessage]:
+        """messages_after：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            after_message_id: 参数。（int | None）
+            limit: 参数。（int）
+
+        Returns:
+            list[StoredMessage]。
+        """
         if limit <= 0:
             return []
         rows = await self._pool.fetch(
@@ -706,6 +1048,15 @@ class PostgresMemoryStore:
     async def get_messages_by_ids(
         self, scope: MemoryScope, message_ids: list[int]
     ) -> list[StoredMessage]:
+        """get_messages_by_ids：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            message_ids: 参数。（list[int]）
+
+        Returns:
+            list[StoredMessage]。
+        """
         if not message_ids:
             return []
         rows = await self._pool.fetch(
@@ -724,6 +1075,14 @@ class PostgresMemoryStore:
         return [_row_to_message(row) for row in rows]
 
     async def log_llm_usage(self, record: LlmUsageRecord) -> None:
+        """log_llm_usage：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            record: 参数。（LlmUsageRecord）
+
+        Returns:
+            None。
+        """
         await self._pool.execute(
             """
             INSERT INTO llm_usage_logs
@@ -756,6 +1115,19 @@ class PostgresMemoryStore:
         request_id: str | None = None,
         max_attempts: int = 3,
     ) -> int | None:
+        """enqueue_turn_job：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            user_id: QQ 用户 ID。（str）
+            user_message_id: 参数。（int）
+            assistant_message_id: 参数。（int）
+            request_id: 参数。（str | None）
+            max_attempts: 参数。（int）
+
+        Returns:
+            int | None。
+        """
         job_id = await self._pool.fetchval(
             """
             INSERT INTO turn_jobs
@@ -776,6 +1148,11 @@ class PostgresMemoryStore:
         return int(job_id) if job_id is not None else None
 
     async def claim_turn_job(self) -> TurnJob | None:
+        """claim_turn_job：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Returns:
+            TurnJob | None。
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 row = await conn.fetchrow(
@@ -799,6 +1176,14 @@ class PostgresMemoryStore:
                 return _row_to_turn_job(row)
 
     async def mark_turn_job_done(self, job_id: int) -> bool:
+        """mark_turn_job_done：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            job_id: 参数。（int）
+
+        Returns:
+            bool。
+        """
         status = await self._pool.execute(
             """
             UPDATE turn_jobs
@@ -815,6 +1200,16 @@ class PostgresMemoryStore:
         error_type: str,
         retry_delay_seconds: int,
     ) -> str | None:
+        """fail_turn_job：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Args:
+            job_id: 参数。（int）
+            error_type: 参数。（str）
+            retry_delay_seconds: 参数。（int）
+
+        Returns:
+            str | None。
+        """
         row = await self._pool.fetchrow(
             """
             UPDATE turn_jobs
@@ -836,6 +1231,11 @@ class PostgresMemoryStore:
         return str(row["status"]) if row is not None else None
 
     async def requeue_processing_jobs(self) -> int:
+        """requeue_processing_jobs：实现PostgreSQL 记忆仓储实现（asyncpg + pgvector + pg_trgm）对应逻辑。
+
+        Returns:
+            int。
+        """
         status = await self._pool.execute(
             """
             UPDATE turn_jobs

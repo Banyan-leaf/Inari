@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Inari · 本地 stdio MCP mock server，仅用于 Inari 工具链测试
+# 文件：system/tests/integration/mock_mcp_server.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：json, sys
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
 """本地 stdio MCP mock server，仅用于 Inari 工具链测试。"""
 
 from __future__ import annotations
@@ -7,12 +13,28 @@ import json
 import sys
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def send(payload: dict) -> None:
+    """send：实现本地 stdio MCP mock server，仅用于 Inari 工具链测试对应逻辑。
+
+    Args:
+        payload: 参数。（dict）
+
+    Returns:
+        None。
+    """
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     sys.stdout.flush()
 
 
 def main() -> None:
+    """main：实现本地 stdio MCP mock server，仅用于 Inari 工具链测试对应逻辑。
+
+    Returns:
+        None。
+    """
     for line in sys.stdin:
         line = line.strip()
         if not line:

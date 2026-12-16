@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_graph
+# 文件：system/tests/unit/test_graph.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：core.context.graph_builder, datetime, json, ports.graph, ports.llm, ports.memory, units.GraphUnit.extraction, unittest, uuid
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/unit/test_graph.py。"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -12,12 +21,23 @@ from ports.memory import MemoryRecord, MemoryScope
 from units.GraphUnit.extraction import GraphExtractor
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class FakeLlm:
+    """FakeLlm：test_graph。"""
     def __init__(self, text: str) -> None:
+        """初始化实例。"""
         self.text = text
         self.calls = []
 
     async def chat(self, messages, **kwargs):
+        """chat：实现test_graph对应逻辑。
+
+        Args:
+            messages: 消息列表。
+            kwargs: 可变关键字参数。
+        """
         self.calls.append((list(messages), kwargs))
         return LlmResponse(
             text=self.text,
@@ -32,6 +52,14 @@ class FakeLlm:
 
 
 def _memory(content: str) -> MemoryRecord:
+    """_memory：test_graph的内部辅助操作。
+
+    Args:
+        content: 参数。（str）
+
+    Returns:
+        MemoryRecord。
+    """
     now = datetime.now(timezone.utc)
     return MemoryRecord(
         id=uuid4(),
@@ -54,7 +82,9 @@ def _memory(content: str) -> MemoryRecord:
 
 
 class GraphExtractorTest(unittest.IsolatedAsyncioTestCase):
+    """GraphExtractorTest：测试用例集合。"""
     async def test_parses_relations_and_adds_synthetic_user_entity(self) -> None:
+        """测试用例：test_parses_relations_and_adds_synthetic_user_entity。"""
         memory = _memory("用户喜欢喝美式咖啡")
         payload = {
             "entities": [
@@ -95,6 +125,7 @@ class GraphExtractorTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("max_tokens", kwargs)
 
     async def test_invalid_relation_target_is_skipped(self) -> None:
+        """测试用例：test_invalid_relation_target_is_skipped。"""
         memory = _memory("用户喜欢喝美式咖啡")
         payload = {
             "entities": [{"key": "coffee", "name": "美式咖啡", "type": "Topic"}],
@@ -114,7 +145,9 @@ class GraphExtractorTest(unittest.IsolatedAsyncioTestCase):
 
 
 class GraphContextBuilderTest(unittest.TestCase):
+    """GraphContextBuilderTest：测试用例集合。"""
     def test_bounds_edges_and_sanitizes_boundary(self) -> None:
+        """测试用例：test_bounds_edges_and_sanitizes_boundary。"""
         triples = [
             GraphTriple(
                 source_id=uuid4(),

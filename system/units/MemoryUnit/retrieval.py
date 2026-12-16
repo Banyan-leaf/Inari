@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 混合记忆检索：pgvector 语义候选 + pg_trgm 关键词候选，RRF 融合
+# 文件：system/units/MemoryUnit/retrieval.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：collections, jieba, logging, ports.memory, re, shared.memory_settings, typing, unicodedata
+# 联动：被 composition.runtime, scripts.eval_memory, tests.integration.test_chat_flow, tests.integration.test_memory_postgres, tests.unit.test_memory_retrieval 等 导入
+# 层级：L2 — 业务单元
 """混合记忆检索：pgvector 语义候选 + pg_trgm 关键词候选，RRF 融合。"""
 
 from __future__ import annotations
@@ -32,7 +39,18 @@ _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
 _TRIM_CHARS = " \t\r\n，。！？、；：,.!?;:\"'“”‘’（）()[]{}<>《》"
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 def _clean_token(raw: str) -> str:
+    """_clean_token：混合记忆检索：pgvector 语义候选 + pg_trgm 关键词候选，RRF 融合的内部辅助操作。
+
+    Args:
+        raw: 参数。（str）
+
+    Returns:
+        str。
+    """
     token = raw.strip(_TRIM_CHARS).lower()
     if not token or token in _STOPWORDS:
         return ""
@@ -44,6 +62,14 @@ def _clean_token(raw: str) -> str:
 
 
 def _fallback_tokens(text: str) -> list[str]:
+    """_fallback_tokens：混合记忆检索：pgvector 语义候选 + pg_trgm 关键词候选，RRF 融合的内部辅助操作。
+
+    Args:
+        text: 文本内容。（str）
+
+    Returns:
+        list[str]。
+    """
     tokens = _ASCII_TOKEN_RE.findall(text)
     for run in _CJK_RUN_RE.findall(text):
         if len(run) <= 4:
@@ -54,6 +80,14 @@ def _fallback_tokens(text: str) -> list[str]:
 
 
 def _jieba_tokens(text: str) -> list[str]:
+    """_jieba_tokens：混合记忆检索：pgvector 语义候选 + pg_trgm 关键词候选，RRF 融合的内部辅助操作。
+
+    Args:
+        text: 文本内容。（str）
+
+    Returns:
+        list[str]。
+    """
     try:
         import jieba  # type: ignore[import-untyped]
     except ImportError:
@@ -142,6 +176,7 @@ class HybridMemoryRetriever:
     """把向量候选与关键词候选融合为最终注入列表。"""
 
     def __init__(self, store: MemoryStore, settings: MemorySettings) -> None:
+        """初始化实例。"""
         self._store = store
         self._settings = settings
 
@@ -154,7 +189,24 @@ class HybridMemoryRetriever:
         query_embedding_model: str | None = None,
         keywords: Sequence[str] | None = None,
         top_n: int | None = None,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[HybridMemoryHit]:
+        """retrieve：实现混合记忆检索：pgvector 语义候选 + pg_trgm 关键词候选，RRF 融合对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（MemoryScope）
+            query_text: 参数。（str）
+            query_embedding: 参数。（list[float] | None）
+            query_embedding_model: 参数。（str | None）
+            keywords: 参数。（Sequence[str] | None）
+            top_n: 参数。（int | None）
+            subject_user_id: 参数。（str | None）
+            include_shared: 参数。（bool）
+
+        Returns:
+            list[HybridMemoryHit]。
+        """
         ranked_lists: list[tuple[str, Sequence[ScoredMemory]]] = []
 
         if query_embedding is not None:
@@ -163,6 +215,8 @@ class HybridMemoryRetriever:
                 query_embedding,
                 limit=self._settings.candidate_limit,
                 embedding_model=query_embedding_model,
+                subject_user_id=subject_user_id,
+                include_shared=include_shared,
             )
             ranked_lists.append(("vector", vector_hits))
 
@@ -178,7 +232,11 @@ class HybridMemoryRetriever:
 
         if merged_terms:
             keyword_hits = await self._store.keyword_search(
-                scope, merged_terms, limit=self._settings.candidate_limit
+                scope,
+                merged_terms,
+                limit=self._settings.candidate_limit,
+                subject_user_id=subject_user_id,
+                include_shared=include_shared,
             )
             ranked_lists.append(("keyword", keyword_hits))
 

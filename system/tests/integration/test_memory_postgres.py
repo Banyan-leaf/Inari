@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_memory_postgres
+# 文件：system/tests/integration/test_memory_postgres.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.persistence.postgres_memory, asyncpg, ports.memory, scripts.migrate, shared.db_settings, shared.memory_settings, units.MemoryUnit.retrieval, unittest, uuid
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/integration/test_memory_postgres.py。"""
 from __future__ import annotations
 
 import unittest
@@ -13,8 +22,17 @@ from shared.memory_settings import MemorySettings
 from units.MemoryUnit.retrieval import HybridMemoryRetriever
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
+    """MemoryPostgresIntegrationTest：测试用例集合。"""
     async def asyncSetUp(self) -> None:
+        """asyncSetUp：实现test_memory_postgres对应逻辑。
+
+        Returns:
+            None。
+        """
         settings = PostgresSettings.from_env()
         self.pool = await asyncpg.create_pool(**settings.connect_kwargs(), min_size=1, max_size=2)
         async with self.pool.acquire() as conn:
@@ -24,6 +42,11 @@ class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.other_scope = MemoryScope("group", f"test-{uuid4()}")
 
     async def asyncTearDown(self) -> None:
+        """asyncTearDown：实现test_memory_postgres对应逻辑。
+
+        Returns:
+            None。
+        """
         scope_ids = [self.scope.id, self.other_scope.id]
         async with self.pool.acquire() as conn:
             for table in ("graph_outbox", "graph_extract_jobs", "graph_relations"):
@@ -47,6 +70,7 @@ class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.pool.close()
 
     async def test_messages_scope_and_hybrid_search(self) -> None:
+        """测试用例：test_messages_scope_and_hybrid_search。"""
         first_message = await self.store.add_message(
             scope=self.scope, user_id="123", role="user", content="我喜欢喝咖啡"
         )
@@ -154,7 +178,82 @@ class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(next(m for m in listed if m.id == coffee.id).is_active)
 
 
+    async def test_subject_isolated_retrieval_and_exact_lookup(self) -> None:
+        """测试用例：test_subject_isolated_retrieval_and_exact_lookup。"""
+        a = await self.store.add_memory(
+            scope=self.scope,
+            content="A用户喜欢喝乌龙茶",
+            subject_user_id="111",
+            embedding=[1.0, 0.0, 0.0],
+            embedding_model="fake-3",
+        )
+        b = await self.store.add_memory(
+            scope=self.scope,
+            content="B用户喜欢喝乌龙茶",
+            subject_user_id="222",
+            embedding=[1.0, 0.0, 0.0],
+            embedding_model="fake-3",
+        )
+        shared = await self.store.add_memory(
+            scope=self.scope,
+            content="群共享：喜欢乌龙茶",
+            subject_user_id=None,
+            embedding=[1.0, 0.0, 0.0],
+            embedding_model="fake-3",
+        )
+
+        vector_hits = await self.store.vector_search(
+            self.scope,
+            [1.0, 0.0, 0.0],
+            limit=10,
+            embedding_model="fake-3",
+            subject_user_id="111",
+        )
+        vector_ids = {hit.memory.id for hit in vector_hits}
+        self.assertIn(a.id, vector_ids)
+        self.assertIn(shared.id, vector_ids)
+        self.assertNotIn(b.id, vector_ids)
+
+        keyword_hits = await self.store.keyword_search(
+            self.scope,
+            ["喜欢", "乌龙茶"],
+            limit=10,
+            subject_user_id="111",
+        )
+        keyword_ids = {hit.memory.id for hit in keyword_hits}
+        self.assertIn(a.id, keyword_ids)
+        self.assertIn(shared.id, keyword_ids)
+        self.assertNotIn(b.id, keyword_ids)
+
+        self.assertEqual(
+            (await self.store.find_exact_memory(
+                self.scope, a.content, subject_user_id="111"
+            )).id,
+            a.id,
+        )
+        self.assertIsNone(
+            await self.store.find_exact_memory(
+                self.scope, b.content, subject_user_id="111"
+            )
+        )
+
+        retriever = HybridMemoryRetriever(
+            self.store, MemorySettings(top_k=5, candidate_limit=10)
+        )
+        hybrid_hits = await retriever.retrieve(
+            self.scope,
+            "我喜欢喝什么？",
+            query_embedding=[1.0, 0.0, 0.0],
+            query_embedding_model="fake-3",
+            subject_user_id="111",
+        )
+        hybrid_ids = {hit.memory.id for hit in hybrid_hits}
+        self.assertIn(a.id, hybrid_ids)
+        self.assertNotIn(b.id, hybrid_ids)
+
+
     async def test_week_old_memory_remains_retrievable(self) -> None:
+        """测试用例：test_week_old_memory_remains_retrievable。"""
         memory = await self.store.add_memory(
             scope=self.scope,
             content="用户喜欢喝美式咖啡",
@@ -194,6 +293,7 @@ class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(memory.id, {hit.memory.id for hit in hits})
 
     async def test_hnsw_index_and_1024_vector_search(self) -> None:
+        """测试用例：test_hnsw_index_and_1024_vector_search。"""
         async with self.pool.acquire() as conn:
             index_exists = await conn.fetchval(
                 "SELECT 1 FROM pg_indexes WHERE tablename = 'memories' AND indexname = 'memories_embedding_1024_hnsw_idx'"

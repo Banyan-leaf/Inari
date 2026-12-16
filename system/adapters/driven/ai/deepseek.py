@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · DeepSeek Chat Completions 适配器（OpenAI 兼容请求格式）
+# 文件：system/adapters/driven/ai/deepseek.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：httpx, json, ports.llm, shared.llm_settings, typing
+# 联动：被 composition.runtime, scripts.backfill_graph, scripts.eval_memory, scripts.rebuild_graph_projection, tests.unit.test_llm_and_extraction 导入
+# 层级：Adapter — Driven / ai
 """DeepSeek Chat Completions 适配器（OpenAI 兼容请求格式）。
 
 按当前配置使用 deepseek-flash，开启思考模式但思考强度为 low；
@@ -24,13 +31,18 @@ from ports.llm import (
 from shared.llm_settings import DeepSeekSettings
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class DeepSeekClient:
+    """DeepSeekClient：DeepSeek Chat Completions 适配器（OpenAI 兼容请求格式）。"""
     def __init__(
         self,
         settings: DeepSeekSettings,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """初始化实例。"""
         self._settings = settings
         timeout = settings.timeout_seconds
         self._client = httpx.AsyncClient(
@@ -50,6 +62,19 @@ class DeepSeekClient:
         tools: Sequence[LlmToolSpec] | None = None,
         tool_choice: str | None = None,
     ) -> LlmResponse:
+        """chat：实现DeepSeek Chat Completions 适配器（OpenAI 兼容请求格式）对应逻辑。
+
+        Args:
+            messages: 消息列表。（Sequence[LlmMessage]）
+            model_role: 参数。（ModelRole）
+            temperature: 参数。（float）
+            json_mode: 参数。（bool）
+            tools: 工具列表。（Sequence[LlmToolSpec] | None）
+            tool_choice: 参数。（str | None）
+
+        Returns:
+            LlmResponse。
+        """
         model = (
             self._settings.chat_model
             if model_role == "chat"
@@ -162,9 +187,15 @@ class DeepSeekClient:
         )
 
     async def aclose(self) -> None:
+        """aclose：实现DeepSeek Chat Completions 适配器（OpenAI 兼容请求格式）对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._client.aclose()
 
     def __repr__(self) -> str:
+        """返回调试字符串表示。"""
         return (
             f"DeepSeekClient(model={self._settings.chat_model!r}, "
             f"utility={self._settings.utility_model!r})"

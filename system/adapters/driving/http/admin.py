@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）
+# 文件：system/adapters/driving/http/admin.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：hmac, json, logging, nonebot.drivers, pathlib, ports.admin, shared.admin_settings, typing
+# 联动：被 composition.bootstrap 导入
+# 层级：Adapter — Driving / http
 """M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）。"""
 
 from __future__ import annotations
@@ -23,13 +30,25 @@ from shared.admin_settings import AdminSettings
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class _AdminServiceProxy:
     """Resolve the live admin service at request time without importing composition."""
 
     def __init__(self, provider: Callable[[], AdminService | None]) -> None:
+        """初始化实例。"""
         self._provider = provider
 
     def __getattr__(self, name: str) -> Any:
+        """__getattr__：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
+
+        Args:
+            name: 名称。（str）
+
+        Returns:
+            Any。
+        """
         service = self._provider()
         if service is None:
             raise RuntimeError("admin service unavailable")
@@ -37,6 +56,15 @@ class _AdminServiceProxy:
 
 
 def _json(payload: Any, status_code: int = 200) -> Response:
+    """_json：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
+
+    Args:
+        payload: 参数。（Any）
+        status_code: 参数。（int）
+
+    Returns:
+        Response。
+    """
     return Response(
         status_code,
         content=json.dumps(payload, ensure_ascii=False),
@@ -48,14 +76,40 @@ def _json(payload: Any, status_code: int = 200) -> Response:
 
 
 def _ok(data: Any) -> Response:
+    """_ok：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
+
+    Args:
+        data: 参数。（Any）
+
+    Returns:
+        Response。
+    """
     return _json({"ok": True, "data": data})
 
 
 def _error(status_code: int, message: str) -> Response:
+    """_error：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
+
+    Args:
+        status_code: 参数。（int）
+        message: 参数。（str）
+
+    Returns:
+        Response。
+    """
     return _json({"ok": False, "error": message}, status_code)
 
 
 def _authorized(request: Request, settings: AdminSettings) -> tuple[bool, int, str | None]:
+    """_authorized：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
+
+    Args:
+        request: 标准化请求对象。（Request）
+        settings: 配置对象。（AdminSettings）
+
+    Returns:
+        tuple[bool, int, str | None]。
+    """
     if not settings.enabled:
         return False, 503, "admin disabled"
     if not settings.api_token:
@@ -68,6 +122,14 @@ def _authorized(request: Request, settings: AdminSettings) -> tuple[bool, int, s
 
 
 def _body(request: Request) -> dict[str, Any]:
+    """_body：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
+
+    Args:
+        request: 标准化请求对象。（Request）
+
+    Returns:
+        dict[str, Any]。
+    """
     if isinstance(request.json, dict):
         return request.json
     content = request.content
@@ -87,6 +149,17 @@ def _body(request: Request) -> dict[str, Any]:
 
 
 def _limit(value: str | None, default: int, minimum: int, maximum: int) -> int:
+    """_limit：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
+
+    Args:
+        value: 参数。（str | None）
+        default: 参数。（int）
+        minimum: 参数。（int）
+        maximum: 参数。（int）
+
+    Returns:
+        int。
+    """
     if value is None or not value.strip():
         return default
     try:
@@ -101,6 +174,16 @@ def register_admin_routes(
     admin_provider: Callable[[], AdminService | None],
     settings: AdminSettings,
 ) -> None:
+    """register_admin_routes：实现M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）对应逻辑。
+
+    Args:
+        driver: 参数。（Driver）
+        admin_provider: 参数。（Callable[[], AdminService | None]）
+        settings: 配置对象。（AdminSettings）
+
+    Returns:
+        None。
+    """
     if not isinstance(driver, ASGIMixin):
         raise RuntimeError("Inari M4 Admin API requires an ASGI driver")
     if not settings.enabled:

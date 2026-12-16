@@ -1,3 +1,10 @@
+/* Inari · 管理台前端交互
+ * 文件：frontend/console/app.js
+ * 版本：随 Inari 仓库统一管理
+ * 依赖：浏览器 Fetch API、浏览器的 sessionStorage
+ * 联动：被 frontend/console/index.html 加载；调用 /admin/api/*
+ * 层级：Frontend — 管理台
+ */
 const $ = (sel) => document.querySelector(sel);
 const state = { tab: "overview", token: sessionStorage.getItem("inari_admin_token") || "" };
 $("#token").value = state.token;
@@ -73,7 +80,12 @@ async function renderTools() {
     allowed_scopes: ["group", "private"]
   };
   $("#content").innerHTML = `<h2>工具 / MCP</h2>` +
-    table(["工具", "来源", "风险", "权限", "审批", "状态", ""], tools, (t) => `<tr><td><code>${esc(t.name)}</code><div class="muted">${esc(t.description)}</div></td><td>${esc(t.source)}</td><td>${esc(t.risk)}</td><td>${t.admin_only ? "管理员" : esc((t.allowed_scopes || []).join(","))}</td><td>${t.requires_approval ? "需要" : "自动"}</td><td>${t.enabled ? '<span class="ok">启用</span>' : "停用"}</td><td><button data-tool="${esc(t.name)}" data-enabled="${!t.enabled}">${t.enabled ? "停用" : "启用"}</button></td></tr>`) +
+    table(["工具", "分类 / 标签", "说明 / schema", "风险", "权限", "审批", "状态", ""], tools, (t) => {
+      const warnings = t.metadata_warnings || [];
+      const details = `<details><summary>结构化描述 / schema</summary><div><b>适用：</b>${esc(t.when_to_use || "-")}</div><div><b>不适用：</b>${esc(t.when_not_to_use || "-")}</div><div><b>返回：</b>${esc(t.returns || "-")}</div><pre>${esc(t.description_formatted || t.description || "")}</pre><pre>${esc(JSON.stringify(t.parameters_schema || {}, null, 2))}</pre></details>`;
+      const warningHtml = warnings.length ? `<div class="error">元数据警告：${esc(warnings.join("; "))}</div>` : "";
+      return `<tr><td><code>${esc(t.name)}</code><div class="muted">${esc(t.source)}${t.server ? " / " + esc(t.server) : ""}</div></td><td><span class="badge">${esc(t.category || "general")}</span><div class="muted">${esc((t.tags || []).join(", "))}</div></td><td><div>${esc(t.description || "")}</div><div class="muted">${esc(t.when_to_use || "")}</div>${warningHtml}${details}</td><td>${esc(t.risk)}</td><td>${t.admin_only ? "管理员" : esc((t.allowed_scopes || []).join(","))}</td><td>${t.requires_approval ? "需要" : "自动"}</td><td>${t.enabled ? '<span class="ok">启用</span>' : "停用"}</td><td><button data-tool="${esc(t.name)}" data-enabled="${!t.enabled}">${t.enabled ? "停用" : "启用"}</button></td></tr>`;
+    }) +
     `<div class="panel"><h3>MCP 服务</h3><div class="toolbar"><button id="refreshMcp" class="primary">刷新 MCP</button></div>` +
     table(["服务", "来源", "传输", "地址/命令", "密钥键名", "已发现工具", "连接", "启用", ""], servers, (s) => `<tr><td><code>${esc(s.name)}</code></td><td>${esc(s.source)}</td><td>${esc(s.transport)}</td><td>${esc(s.transport === "http" ? (s.url || "") : (s.command || []).join(" "))}</td><td>${esc([...(s.env_keys || []), ...(s.header_keys || [])].join(",") || "-")}</td><td>${esc((s.registered_tools || []).join(", ") || "-")}</td><td>${esc(s.last_status || "unknown")}${s.last_error ? '<div class="error">' + esc(s.last_error) + '</div>' : ""}</td><td>${s.enabled ? '<span class="ok">启用</span>' : "停用"}</td><td class="row-actions">${s.editable ? `<button data-mcp-toggle="${esc(s.name)}" data-enabled="${!s.enabled}">${s.enabled ? "停用" : "启用"}</button><button class="danger" data-mcp-delete="${esc(s.name)}">删除</button>` : '<span class="badge">环境配置</span>'}</td></tr>`) +
     `</div><div class="panel"><h3>添加 / 更新 MCP server</h3><p class="muted">当前文本框只是示例模板，不会自动生效；必须 <code>enabled: true</code> 并点击“保存并刷新”。密钥字段只写不回显，env/headers 在列表中仅显示键名。</p><textarea id="mcpConfig" rows="12" placeholder="${esc(JSON.stringify(sample, null, 2))}" style="width:100%;background:#111827;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:10px;font-family:monospace"></textarea><div class="toolbar"><button id="fillMcpSample">填入本地示例</button><button id="saveMcp" class="primary">保存并刷新</button></div></div>` + policyHtml;

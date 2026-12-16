@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_persona
+# 文件：system/tests/unit/test_persona.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：json, os, pathlib, shared.persona, tempfile, unittest, unittest.mock
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/unit/test_persona.py。"""
 from __future__ import annotations
 
 import json
@@ -16,8 +25,13 @@ from shared.persona import (
 )
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class PersonaTest(unittest.TestCase):
+    """PersonaTest：测试用例集合。"""
     def test_load_soc_a002(self) -> None:
+        """测试用例：test_load_soc_a002。"""
         persona = load_persona("SOC-A002")
         self.assertEqual(persona.persona_id, "SOC-A002")
         self.assertEqual(persona.code_name, "稻荷")
@@ -28,11 +42,13 @@ class PersonaTest(unittest.TestCase):
             self.assertIn(phrase, persona.prompt)
 
     def test_reject_invalid_persona_id(self) -> None:
+        """测试用例：test_reject_invalid_persona_id。"""
         for persona_id in ("../SOC-A002", "a/b", "a b", ""):
             with self.assertRaises(ValueError):
                 load_persona(persona_id)
 
     def test_render_truncates_to_budget(self) -> None:
+        """测试用例：test_render_truncates_to_budget。"""
         data = json.loads(
             Path("system/config/personas/SOC-A002.json").read_text(encoding="utf-8")
         )
@@ -41,6 +57,7 @@ class PersonaTest(unittest.TestCase):
         self.assertTrue(prompt.endswith("…"))
 
     def test_compose_system_prompt(self) -> None:
+        """测试用例：test_compose_system_prompt。"""
         base = "运行规则"
         persona = PersonaProfile(
             persona_id="X",
@@ -54,6 +71,7 @@ class PersonaTest(unittest.TestCase):
         self.assertEqual(compose_system_prompt(base, None), "运行规则")
 
     def test_persona_settings_from_env(self) -> None:
+        """测试用例：test_persona_settings_from_env。"""
         with patch.dict(
             os.environ,
             {"PERSONA_ID": "SOC-A002", "PERSONA_MAX_CHARS": "9000"},

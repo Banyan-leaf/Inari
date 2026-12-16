@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# Inari · test_admin_repo
+# 文件：system/tests/integration/test_admin_repo.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.persistence.postgres_admin, asyncpg, ports.memory, scripts.migrate, shared.db_settings, unittest, uuid
+# 联动：无直接导入方
+# 层级：Test — 单元/集成测试
+
+"""测试模块：system/tests/integration/test_admin_repo.py。"""
 from __future__ import annotations
 
 import unittest
@@ -11,8 +20,17 @@ from scripts.migrate import apply_migrations
 from shared.db_settings import PostgresSettings
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
+    """AdminRepositoryIntegrationTest：测试用例集合。"""
     async def asyncSetUp(self) -> None:
+        """asyncSetUp：实现test_admin_repo对应逻辑。
+
+        Returns:
+            None。
+        """
         self.pool = await asyncpg.create_pool(
             **PostgresSettings.from_env().connect_kwargs(), min_size=1, max_size=2
         )
@@ -28,6 +46,11 @@ class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.mcp_name = f"test-mcp-{uuid4().hex[:12]}"
 
     async def asyncTearDown(self) -> None:
+        """asyncTearDown：实现test_admin_repo对应逻辑。
+
+        Returns:
+            None。
+        """
         async with self.pool.acquire() as conn:
             await conn.execute(
                 "DELETE FROM tool_audit_logs WHERE scope_type=$1 AND scope_id=$2",
@@ -57,6 +80,7 @@ class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.pool.close()
 
     async def test_admin_lists_audit_and_toggle_persistence(self) -> None:
+        """测试用例：test_admin_lists_audit_and_toggle_persistence。"""
         async with self.pool.acquire() as conn:
             await conn.execute(
                 """
@@ -133,6 +157,7 @@ class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.repo.load_tool_toggles())[self.tool_name])
 
     async def test_mcp_server_rows_crud(self) -> None:
+        """测试用例：test_mcp_server_rows_crud。"""
         config = {
             "name": self.mcp_name,
             "transport": "http",

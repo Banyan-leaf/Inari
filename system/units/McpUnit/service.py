@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存
+# 文件：system/units/McpUnit/service.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：asyncio, datetime, hashlib, json, logging, os, ports.mcp, re, shared.mcp_settings, shared.tool_settings, time, typing, units.ToolUnit.external, units.ToolUnit.manager, units.ToolUnit.metadata 等
+# 联动：被 composition.runtime, tests.unit.test_admin_runtime, units.AdminUnit.service 导入
+# 层级：L2 — 业务单元
 """MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存。"""
 
 from __future__ import annotations
@@ -16,11 +23,16 @@ from shared.mcp_settings import McpServerConfig, McpSettings, parse_mcp_server
 from shared.tool_settings import ToolSettings
 from units.ToolUnit.external import ExternalMcpTool
 from units.ToolUnit.manager import McpManager
+from units.ToolUnit.metadata import load_tool_overrides
 
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class McpUnit:
+    """McpUnit：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存。"""
     def __init__(
         self,
         *,
@@ -30,22 +42,34 @@ class McpUnit:
         tool_settings: ToolSettings,
         client_factory: Callable[[McpServerConfig], McpClient],
     ) -> None:
+        """初始化实例。"""
         self._tool_manager = tool_manager
         self._admin_repository = admin_repository
         self._mcp_settings = mcp_settings
         self._tool_settings = tool_settings
         self._client_factory = client_factory
+        self._tool_overrides = load_tool_overrides()
         self._clients: list[McpClient] = []
         self._lock = asyncio.Lock()
         self._next_reconnect = 0.0
 
     async def startup(self) -> None:
+        """startup：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Returns:
+            None。
+        """
         if not self._tool_settings.enabled:
             return
         configs = await self._effective_servers()
         await self._connect(configs)
 
     async def _effective_servers(self) -> list[McpServerConfig]:
+        """_effective_servers：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
+
+        Returns:
+            list[McpServerConfig]。
+        """
         if not self._tool_settings.enabled or not self._mcp_settings.enabled:
             return []
         servers = list(self._mcp_settings.servers)
@@ -75,8 +99,17 @@ class McpUnit:
         return [server for server in servers if server.enabled]
 
     async def _connect(self, servers: list[McpServerConfig]) -> None:
+        """_connect：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
+
+        Args:
+            servers: 参数。（list[McpServerConfig]）
+
+        Returns:
+            None。
+        """
         if not self._tool_settings.enabled or not self._mcp_settings.enabled:
             return
+        self._tool_overrides = load_tool_overrides()
         for server in servers:
             if not server.enabled:
                 continue
@@ -91,7 +124,12 @@ class McpUnit:
                     if server.allowed_tools and remote_tool.name not in server.allowed_tools:
                         continue
                     try:
-                        tool = ExternalMcpTool(client=client, server=server, remote=remote_tool)
+                        tool = ExternalMcpTool(
+                            client=client,
+                            server=server,
+                            remote=remote_tool,
+                            metadata_overrides=self._tool_overrides,
+                        )
                         self._tool_manager.register(tool)
                         registered += 1
                         schema = remote_tool.input_schema or {}
@@ -140,6 +178,11 @@ class McpUnit:
                 )
 
     async def reload(self) -> None:
+        """reload：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Returns:
+            None。
+        """
         async with self._lock:
             for client in self._clients:
                 try:
@@ -152,6 +195,11 @@ class McpUnit:
             await self._connect(await self._effective_servers())
 
     async def maybe_reconnect(self) -> None:
+        """maybe_reconnect：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Returns:
+            None。
+        """
         if not self._mcp_settings.enabled:
             return
         now = time.monotonic()
@@ -172,6 +220,11 @@ class McpUnit:
         await self.reload()
 
     async def close(self) -> None:
+        """close：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Returns:
+            None。
+        """
         for client in self._clients:
             try:
                 await client.close()
@@ -181,6 +234,14 @@ class McpUnit:
 
     @staticmethod
     def _masked_url(url: str | None) -> str | None:
+        """_masked_url：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
+
+        Args:
+            url: 参数。（str | None）
+
+        Returns:
+            str | None。
+        """
         if not url:
             return url
         from urllib.parse import urlsplit, urlunsplit
@@ -192,6 +253,14 @@ class McpUnit:
 
     @staticmethod
     def _resolve_secret_refs(values: object) -> dict[str, str]:
+        """_resolve_secret_refs：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
+
+        Args:
+            values: 参数。（object）
+
+        Returns:
+            dict[str, str]。
+        """
         if not isinstance(values, dict):
             return {}
         resolved: dict[str, str] = {}
@@ -209,6 +278,15 @@ class McpUnit:
 
     @staticmethod
     def _validate_secret_refs(values: object, label: str) -> None:
+        """_validate_secret_refs：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
+
+        Args:
+            values: 参数。（object）
+            label: 参数。（str）
+
+        Returns:
+            None。
+        """
         if not isinstance(values, dict):
             return
         sensitive = re.compile(r"(key|token|secret|password|authorization|cookie)", re.I)
@@ -218,9 +296,22 @@ class McpUnit:
 
     @staticmethod
     def _is_sensitive_key(key: str) -> bool:
+        """_is_sensitive_key：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
+
+        Args:
+            key: 参数。（str）
+
+        Returns:
+            bool。
+        """
         return bool(re.search(r"(key|token|secret|password|authorization|cookie)", key, re.I))
 
     async def servers(self) -> list[dict]:
+        """servers：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Returns:
+            list[dict]。
+        """
         repo = self._admin_repository
         rows = await repo.list_mcp_server_rows()
         statuses = await repo.list_mcp_server_statuses()
@@ -244,6 +335,16 @@ class McpUnit:
         return sorted(result, key=lambda item: item["name"])
 
     def _mask_server(self, server: McpServerConfig, source: str, meta: dict | None = None) -> dict:
+        """_mask_server：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
+
+        Args:
+            server: 参数。（McpServerConfig）
+            source: 参数。（str）
+            meta: 参数。（dict | None）
+
+        Returns:
+            dict。
+        """
         inventory = self._tool_manager.tool_inventory()
         return {
             "name": server.name,
@@ -269,6 +370,15 @@ class McpUnit:
         }
 
     async def save_server(self, payload: dict, actor: str = "web-admin") -> dict:
+        """save_server：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Args:
+            payload: 参数。（dict）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         repo = self._admin_repository
         if not isinstance(payload, dict):
             raise ValueError("payload must be an object")
@@ -321,6 +431,15 @@ class McpUnit:
         return next((item for item in await self.servers() if item["name"] == cfg.name), {})
 
     async def delete_server(self, name: str, actor: str = "web-admin") -> dict:
+        """delete_server：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Args:
+            name: 名称。（str）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         repo = self._admin_repository
         if name in {server.name for server in self._mcp_settings.servers}:
             raise ValueError("server name is managed by environment config")
@@ -333,6 +452,16 @@ class McpUnit:
         return {"name": name, "deleted": True}
 
     async def toggle_server(self, name: str, enabled: bool, actor: str = "web-admin") -> dict:
+        """toggle_server：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Args:
+            name: 名称。（str）
+            enabled: 参数。（bool）
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         repo = self._admin_repository
         if name in {server.name for server in self._mcp_settings.servers}:
             raise ValueError("server name is managed by environment config")
@@ -351,6 +480,14 @@ class McpUnit:
         return next((item for item in await self.servers() if item["name"] == name), {})
 
     async def refresh(self, actor: str = "web-admin") -> dict:
+        """refresh：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Args:
+            actor: 参数。（str）
+
+        Returns:
+            dict。
+        """
         await self.reload()
         await self._admin_repository.record_admin_audit(
             actor=actor, action="mcp_refresh", target="all", status="ok", detail={}
@@ -362,6 +499,14 @@ class McpUnit:
 
     @staticmethod
     def stable_config(servers: list[dict] | None) -> list[dict]:
+        """stable_config：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Args:
+            servers: 参数。（list[dict] | None）
+
+        Returns:
+            list[dict]。
+        """
         fields = (
             "name", "source", "transport", "command", "url", "env_keys",
             "header_keys", "enabled", "timeout_seconds", "admin_only",
@@ -370,6 +515,11 @@ class McpUnit:
         return [{key: server.get(key) for key in fields} for server in (servers or [])]
 
     async def snapshot_db_servers(self) -> list[dict]:
+        """snapshot_db_servers：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
+
+        Returns:
+            list[dict]。
+        """
         result: list[dict] = []
         for row in await self._admin_repository.list_mcp_server_rows():
             config = dict(row.get("config") or {})

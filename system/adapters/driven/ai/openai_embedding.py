@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · OpenAI 兼容 /embeddings 适配器（SiliconFlow、OpenAI 等均适用）
+# 文件：system/adapters/driven/ai/openai_embedding.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：httpx, math, ports.embedding, shared.embedding_settings
+# 联动：被 composition.runtime, scripts.eval_memory, scripts.reindex_embeddings, tests.unit.test_embedding_client 导入
+# 层级：Adapter — Driven / ai
 """OpenAI 兼容 /embeddings 适配器（SiliconFlow、OpenAI 等均适用）。"""
 
 from __future__ import annotations
@@ -10,13 +17,18 @@ from ports.embedding import EmbeddingError
 from shared.embedding_settings import EmbeddingSettings
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class OpenAIEmbeddingProvider:
+    """OpenAIEmbeddingProvider：OpenAI 兼容 /embeddings 适配器（SiliconFlow、OpenAI 等均适用）。"""
     def __init__(
         self,
         settings: EmbeddingSettings,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """初始化实例。"""
         self._settings = settings
         self.model = settings.model
         self._dimension = settings.dimension
@@ -30,9 +42,22 @@ class OpenAIEmbeddingProvider:
 
     @property
     def dimension(self) -> int:
+        """dimension：实现OpenAI 兼容 /embeddings 适配器（SiliconFlow、OpenAI 等均适用）对应逻辑。
+
+        Returns:
+            int。
+        """
         return self._dimension
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        """embed：实现OpenAI 兼容 /embeddings 适配器（SiliconFlow、OpenAI 等均适用）对应逻辑。
+
+        Args:
+            texts: 参数。（list[str]）
+
+        Returns:
+            list[list[float]]。
+        """
         if not texts:
             return []
         try:
@@ -85,9 +110,15 @@ class OpenAIEmbeddingProvider:
         return vectors
 
     async def aclose(self) -> None:
+        """aclose：实现OpenAI 兼容 /embeddings 适配器（SiliconFlow、OpenAI 等均适用）对应逻辑。
+
+        Returns:
+            None。
+        """
         await self._client.aclose()
 
     def __repr__(self) -> str:
+        """返回调试字符串表示。"""
         return (
             f"OpenAIEmbeddingProvider(model={self.model!r}, "
             f"dimension={self._dimension})"

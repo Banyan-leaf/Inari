@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+# Inari · 应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换
+# 文件：system/composition/runtime.py
+# 版本：随 Inari 仓库统一管理
+# 依赖：adapters.driven.ai.deepseek, adapters.driven.ai.openai_embedding, adapters.driven.graph.neo4j_graph, adapters.driven.mcp.client, adapters.driven.messaging.onebot 等
+# 联动：被 composition.bootstrap 导入
+# 层级：Composition Root
 """应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换。"""
 
 from __future__ import annotations
@@ -14,6 +21,7 @@ from adapters.driven.graph.neo4j_graph import Neo4jGraphStore
 from adapters.driven.mcp.client import HttpMcpClient, StdioMcpClient
 from adapters.driven.messaging.onebot import OneBotMessenger
 from adapters.driven.persistence.postgres_admin import PostgresAdminRepository
+from adapters.driven.persistence.postgres_profiles import PostgresProfileRepository
 from adapters.driven.persistence.postgres_graph import PostgresGraphRepository
 from adapters.driven.persistence.postgres_memory import PostgresMemoryStore
 from adapters.driven.persistence.postgres_tools import PostgresToolRepository
@@ -44,12 +52,16 @@ from units.McpUnit.service import McpUnit
 from units.AdminUnit.service import AdminService
 from units.AuditUnit.service import AuditService
 from units.LlmUnit.service import LlmService
+from units.ProfileUnit.service import ProfileService
 from units.MemoryUnit.commands import MemoryCommandService
 from units.MemoryUnit.extraction import MemoryExtractor
 from units.MemoryUnit.query_rewrite import QueryRewriter
 from units.MemoryUnit.retrieval import HybridMemoryRetriever
 
 
+# ============================================================================
+# 1. 主要实现
+# ============================================================================
 class InariRuntime:
     """composition 层代理：启动前/模型未配置时使用占位回复。"""
 
@@ -73,6 +85,7 @@ class InariRuntime:
         summary_prompt: str,
         graph_prompt: str,
     ) -> None:
+        """初始化实例。"""
         self._placeholder = placeholder
         self._responder: ChatResponder = placeholder
         self._deepseek_settings = deepseek_settings
@@ -102,10 +115,16 @@ class InariRuntime:
         self._memory_commands: MemoryCommandService | None = None
         self._admin_repository: PostgresAdminRepository | None = None
         self._admin_service: AdminService | None = None
+        self._profile_service: ProfileService | None = None
         self._memory_store: PostgresMemoryStore | None = None
         self._worker_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
+        """start：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Returns:
+            None。
+        """
         if self._deepseek_settings is None:
             nonebot.logger.info(
                 "DeepSeek is not configured; placeholder chat remains active"
@@ -253,6 +272,7 @@ class InariRuntime:
         self._admin_repository = admin_repository
         self._memory_store = store
         self._responder = chat_service
+        self._profile_service = ProfileService(PostgresProfileRepository(pool))
         audit_service = AuditService(admin_repository=admin_repository)
         self._admin_service = AdminService(
             pool=pool,
@@ -294,6 +314,14 @@ class InariRuntime:
         )
 
     async def _run_worker(self, chat_service: ChatService) -> None:
+        """_run_worker：应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换的内部辅助操作。
+
+        Args:
+            chat_service: 参数。（ChatService）
+
+        Returns:
+            None。
+        """
         while True:
             processed = 0
             try:
@@ -321,6 +349,11 @@ class InariRuntime:
                 await asyncio.sleep(self._chat_settings.job_poll_seconds)
 
     async def stop(self) -> None:
+        """stop：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Returns:
+            None。
+        """
         if self._worker_task is not None:
             self._worker_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -334,6 +367,7 @@ class InariRuntime:
             await self._mcp_unit.close()
             self._mcp_unit = None
         self._admin_service = None
+        self._profile_service = None
         self._tool_manager = None
         self._admin_repository = None
         self._memory_store = None
@@ -353,9 +387,25 @@ class InariRuntime:
         self._responder = self._placeholder
 
     async def respond(self, request: ChatRequest) -> str:
+        """respond：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            request: 标准化请求对象。（ChatRequest）
+
+        Returns:
+            str。
+        """
         return await self._responder.respond(request)
 
     async def show_memories(self, request: MemoryCommandRequest) -> str:
+        """show_memories：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            request: 标准化请求对象。（MemoryCommandRequest）
+
+        Returns:
+            str。
+        """
         if self._memory_commands is None:
             return "记忆服务当前未就绪，请稍后再试。"
         try:
@@ -365,6 +415,14 @@ class InariRuntime:
             return "查看记忆时出现了一点问题，请稍后再试。"
 
     async def forget_me(self, request: MemoryCommandRequest) -> str:
+        """forget_me：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            request: 标准化请求对象。（MemoryCommandRequest）
+
+        Returns:
+            str。
+        """
         if self._memory_commands is None:
             return "记忆服务当前未就绪，请稍后再试。"
         try:
@@ -374,6 +432,14 @@ class InariRuntime:
             return "清理记忆时出现了一点问题，请稍后再试。"
 
     async def forget_scope(self, request: MemoryCommandRequest) -> str:
+        """forget_scope：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            request: 标准化请求对象。（MemoryCommandRequest）
+
+        Returns:
+            str。
+        """
         if self._memory_commands is None:
             return "记忆服务当前未就绪，请稍后再试。"
         try:
@@ -387,6 +453,16 @@ class InariRuntime:
         admin_user_id: str,
         confirmation_code: str | None = None,
     ) -> str:
+        """approve_tool：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            approval_id: 参数。（str）
+            admin_user_id: 参数。（str）
+            confirmation_code: 参数。（str | None）
+
+        Returns:
+            str。
+        """
         if self._tool_manager is None:
             return "工具审批服务当前未就绪。"
         try:
@@ -403,6 +479,16 @@ class InariRuntime:
         admin_user_id: str,
         confirmation_code: str | None = None,
     ) -> ToolApprovalDecision:
+        """approve_tool_with_resume：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            approval_id: 参数。（str）
+            admin_user_id: 参数。（str）
+            confirmation_code: 参数。（str | None）
+
+        Returns:
+            ToolApprovalDecision。
+        """
         if self._tool_manager is None:
             return ToolApprovalDecision("工具审批服务当前未就绪。")
         try:
@@ -414,6 +500,15 @@ class InariRuntime:
             return ToolApprovalDecision("审批处理失败，请稍后再试。")
 
     async def deny_tool(self, approval_id: str, admin_user_id: str) -> str:
+        """deny_tool：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            approval_id: 参数。（str）
+            admin_user_id: 参数。（str）
+
+        Returns:
+            str。
+        """
         if self._tool_manager is None:
             return "工具审批服务当前未就绪。"
         try:
@@ -423,6 +518,14 @@ class InariRuntime:
             return "审批处理失败，请稍后再试。"
 
     async def list_approvals(self, scope: str) -> str:
+        """list_approvals：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Args:
+            scope: 记忆作用域。（str）
+
+        Returns:
+            str。
+        """
         if self._tool_manager is None:
             return "工具审批服务当前未就绪。"
         try:
@@ -432,6 +535,11 @@ class InariRuntime:
             return "读取待审批列表失败，请稍后再试。"
 
     async def list_all_approvals(self) -> str:
+        """list_all_approvals：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Returns:
+            str。
+        """
         if self._tool_manager is None:
             return "工具审批服务当前未就绪。"
         try:
@@ -441,5 +549,19 @@ class InariRuntime:
             return "读取待审批列表失败，请稍后再试。"
 
     @property
+    def profile_service(self) -> ProfileService | None:
+        """profile_service：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Returns:
+            ProfileService | None。
+        """
+        return self._profile_service
+
+    @property
     def admin_service(self) -> AdminService | None:
+        """admin_service：实现应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换对应逻辑。
+
+        Returns:
+            AdminService | None。
+        """
         return self._admin_service
