@@ -46,6 +46,11 @@ class DeepSeekSettings:
     chat_model: str
     utility_model: str
     timeout_seconds: float = 45.0
+    reasoning_effort: str = "high"
+
+    def __post_init__(self) -> None:
+        if self.reasoning_effort not in {"low", "medium", "high"}:
+            raise ValueError("reasoning_effort must be low, medium or high")
 
     @classmethod
     def from_env(cls) -> "DeepSeekSettings | None":
@@ -60,10 +65,14 @@ class DeepSeekSettings:
         base_url = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip().rstrip("/")
         if not base_url:
             raise RuntimeError("DEEPSEEK_BASE_URL must be non-empty")
+        reasoning_effort = os.getenv("DEEPSEEK_REASONING_EFFORT", "high").strip().lower()
+        if reasoning_effort not in {"low", "medium", "high"}:
+            raise RuntimeError("DEEPSEEK_REASONING_EFFORT must be low, medium or high")
         return cls(
             base_url=base_url,
             api_key=api_key,
             chat_model=os.getenv("DEEPSEEK_CHAT_MODEL", "deepseek-flash").strip(),
             utility_model=os.getenv("DEEPSEEK_UTILITY_MODEL", "deepseek-flash").strip(),
             timeout_seconds=_env_float("DEEPSEEK_TIMEOUT_SECONDS", 45.0),
+            reasoning_effort=reasoning_effort,
         )

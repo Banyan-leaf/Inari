@@ -147,12 +147,13 @@ docker compose ps
 
 - 默认启用 `PERSONA_ID=SOC-A002`，对应角色「稻荷 / 白麗月汐」。
 - 原始设定归档在 `system/config/personas/SOC-A002.json`；运行时由 `system/shared/persona.py` 渲染为系统提示（当前约 8088 字符，预算 `PERSONA_MAX_CHARS=10000`）。
+- 角色是虚拟扮演，清楚自己不是现实中的真人，不声称拥有现实身份、现实职权或现实组织；人格与基础提示均要求不写括号动作、星号动作、旁白、舞台说明或第三人称动作描写，狐耳、狐尾等身体特征只通过第一人称话语提及。
 - 人格只注入聊天系统提示；记忆抽取与查询改写提示保持中性，记忆块仍声明为数据而非指令。
 - 清空 `PERSONA_ID` 即可回退到无角色基础提示。
 
 ## M1 在线对话与记忆
 
-- 模型与思考：聊天、指代改写、记忆抽取统一使用 `deepseek-flash`；请求设置 `thinking: {"type":"enabled"}` + `reasoning_effort: "low"`。
+- 模型与思考：聊天、指代改写、记忆抽取统一使用 `deepseek-flash`；请求设置 `thinking: {"type":"enabled"}` + `reasoning_effort: "high"`（由 `DEEPSEEK_REASONING_EFFORT` 控制，默认 `high`）。
 - 不设置 `max_tokens` 物理上限；回复长度只由系统提示词约束（默认约 80–200 个汉字、最多两个短段，用户要求详细时可放宽）。
 - 助手回复的思考内容保存到 `messages.reasoning_content`，抽取记忆时模型的思考内容保存到 `memories.reasoning_content`；思考内容不注入上下文、不回显给 QQ 用户。
 - 对话链路：最近消息 → 指代改写 → 记忆检索 → 上下文注入 → DeepSeek 回复 → 消息落库 → 检索日志 → 持久化后台任务（滚动摘要 + 记忆抽取）。群聊上下文会带当前发送者 QQ/群名片，历史 user 消息带发送者 QQ 标签。

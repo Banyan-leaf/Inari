@@ -7,8 +7,9 @@
 # 层级：Adapter — Driven / ai
 """DeepSeek Chat Completions 适配器（OpenAI 兼容请求格式）。
 
-按当前配置使用 deepseek-flash，开启思考模式但思考强度为 low；
-不传 max_tokens，回复长度由系统提示词约束。
+按当前配置使用 deepseek-flash，开启思考模式；思考强度由
+DEEPSEEK_REASONING_EFFORT 控制（当前默认 high）。不传 max_tokens，
+回复长度由系统提示词约束。
 """
 
 from __future__ import annotations
@@ -107,9 +108,9 @@ class DeepSeekClient:
             "messages": payload_messages,
             "temperature": temperature,
             "stream": False,
-            # 允许思考，但思考强度为 low；不设置 max_tokens。
+            # 允许思考，思考强度由 DeepSeekSettings.reasoning_effort 控制。
             "thinking": {"type": "enabled"},
-            "reasoning_effort": "low",
+            "reasoning_effort": self._settings.reasoning_effort,
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}

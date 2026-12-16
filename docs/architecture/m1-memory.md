@@ -138,4 +138,4 @@ EMBEDDING_DIM=1024
 
 ## M1 状态
 
-M1 计划能力已完成：PG 记忆、混合检索、DeepSeek flash 低强度思考、思考落库、人格、滚动摘要、冲突替代、遗忘命令、持久化任务重试、全链路用量日志、HNSW、重嵌入、节流与评测。M2（Neo4j 实体/关系抽取与 outbox 同步）见 `docs/architecture/m2-graph.md`。
+M1 计划能力已完成：PG 记忆、混合检索、DeepSeek flash 可配置思考强度（当前 high）、思考落库、人格、滚动摘要、冲突替代、遗忘命令、持久化任务重试、全链路用量日志、HNSW、重嵌入、节流与评测。M2（Neo4j 实体/关系抽取与 outbox 同步）见 `docs/architecture/m2-graph.md`。

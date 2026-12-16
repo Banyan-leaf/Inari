@@ -110,8 +110,8 @@ def _memory_record(content: str) -> MemoryRecord:
 
 class DeepSeekClientTest(unittest.IsolatedAsyncioTestCase):
     """DeepSeekClientTest：测试用例集合。"""
-    async def test_payload_enables_low_thinking_and_selects_model(self) -> None:
-        """测试用例：test_payload_enables_low_thinking_and_selects_model。"""
+    async def test_payload_enables_high_thinking_and_selects_model(self) -> None:
+        """测试用例：test_payload_enables_high_thinking_and_selects_model。"""
         seen = {}
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -161,7 +161,7 @@ class DeepSeekClientTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen["auth"], "Bearer test-key")
         self.assertEqual(seen["payload"]["model"], "deepseek-flash")
         self.assertEqual(seen["payload"]["thinking"], {"type": "enabled"})
-        self.assertEqual(seen["payload"]["reasoning_effort"], "low")
+        self.assertEqual(seen["payload"]["reasoning_effort"], "high")
         self.assertEqual(seen["payload"]["response_format"], {"type": "json_object"})
         self.assertNotIn("max_tokens", seen["payload"])
         self.assertFalse(seen["payload"]["stream"])

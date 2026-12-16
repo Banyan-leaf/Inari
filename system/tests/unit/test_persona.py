@@ -38,8 +38,10 @@ class PersonaTest(unittest.TestCase):
         self.assertEqual(persona.full_name, "白麗月汐")
         self.assertLessEqual(len(persona.prompt), 10000)
         self.assertFalse(persona.prompt.endswith("…"))
-        for phrase in ("白麗月汐", "狐耳", "边际效益", "礼序", "场景动作参考"):
+        for phrase in ("白麗月汐", "狐耳", "边际效益", "礼制", "虚拟角色", "角色扮演"):
             self.assertIn(phrase, persona.prompt)
+        for phrase in ("时间银行", "理事会", "黎明系统", "场景动作参考", "（狐耳"):
+            self.assertNotIn(phrase, persona.prompt)
 
     def test_reject_invalid_persona_id(self) -> None:
         """测试用例：test_reject_invalid_persona_id。"""
