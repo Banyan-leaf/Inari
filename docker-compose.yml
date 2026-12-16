@@ -1,0 +1,187 @@
+name: inari
+
+services:
+  migrate:
+    image: inari-nonebot:local
+    container_name: inari-migrate
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      PYTHONUNBUFFERED: "1"
+      TZ: "${TZ:-Asia/Shanghai}"
+    command: ["python", "/app/system/scripts/migrate.py"]
+    volumes:
+      - ./system/sql:/app/system/sql:ro
+      - ./system/scripts:/app/system/scripts:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - qqbot
+
+  nonebot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
+    image: inari-nonebot:local
+    container_name: inari-nonebot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ENVIRONMENT: prod
+      PYTHONUNBUFFERED: "1"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - ./system:/app/system
+      - ./frontend/console:/app/frontend/console:ro
+      - ./start_clean.py:/app/start_clean.py:ro
+      - ./docker/shared:/shared
+    expose:
+      - "8080"
+    ports:
+      - "127.0.0.1:18080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - qqbot
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  napcat:
+    image: mlikiowa/napcat-docker:v4.18.42
+    container_name: inari-napcat
+    restart: unless-stopped
+    pull_policy: never
+    environment:
+      NAPCAT_UID: "${NAPCAT_UID:-1000}"
+      NAPCAT_GID: "${NAPCAT_GID:-1000}"
+      WEBUI_TOKEN: "${NAPCAT_WEBUI_TOKEN:?set NAPCAT_WEBUI_TOKEN in .env}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - ./docker/napcat/config:/app/napcat/config
+      - ./docker/napcat/qq:/app/.config/QQ
+      - ./docker/shared:/shared
+    ports:
+      - "127.0.0.1:6099:6099"
+    depends_on:
+      nonebot:
+        condition: service_healthy
+    networks:
+      - qqbot
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: inari-postgres
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-inari}"
+      POSTGRES_USER: "${POSTGRES_USER:-inari}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/data/postgres/backups:/backups
+    expose:
+      - "5432"
+    networks:
+      - qqbot
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\"",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  neo4j:
+    build:
+      context: ./docker/neo4j
+      dockerfile: Dockerfile
+    image: inari-neo4j:local
+    container_name: inari-neo4j
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in .env}"
+      NEO4J_server_memory_heap_initial__size: "256m"
+      NEO4J_server_memory_heap_max__size: "512m"
+      NEO4J_server_memory_pagecache_size: "256m"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - neo4j_data:/data
+      - ./docker/data/neo4j/logs:/logs
+      - ./docker/data/neo4j/backups:/backups
+    expose:
+      - "7687"
+    networks:
+      - qqbot
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN 1;' >/dev/null 2>&1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  postgres_data:
+    name: inari_postgres_data
+  neo4j_data:
+    name: inari_neo4j_data
+
+networks:
+  qqbot:
+    name: qqbot
+    driver: bridge

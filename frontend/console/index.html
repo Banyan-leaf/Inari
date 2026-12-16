@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inari Console</title>
+  <link rel="stylesheet" href="/admin/styles.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Inari 管理台</h1>
+      <span id="status" class="muted">未连接</span>
+    </div>
+    <div class="token-box">
+      <input id="token" type="password" placeholder="ADMIN_API_TOKEN" autocomplete="off">
+      <button id="connect">连接</button>
+      <button id="refresh">刷新</button>
+    </div>
+  </header>
+  <nav id="tabs">
+    <button data-tab="overview" class="active">概览</button>
+    <button data-tab="memories">记忆</button>
+    <button data-tab="tools">工具 / MCP</button>
+    <button data-tab="approvals">审批</button>
+    <button data-tab="jobs">任务</button>
+    <button data-tab="graph">图谱</button>
+    <button data-tab="logs">日志 / 用量</button>
+    <button data-tab="config">配置</button>
+    <button data-tab="evaluation">评测</button>
+  </nav>
+  <main id="content"><p class="muted">输入 Token 后连接。</p></main>
+  <script src="/admin/app.js"></script>
+</body>
+</html>

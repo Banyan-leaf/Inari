@@ -1,0 +1,19 @@
+[
+  {
+    "name": "example_stdio",
+    "transport": "stdio",
+    "command": ["python", "-u", "/app/system/tests/integration/mock_mcp_server.py"],
+    "enabled": false,
+    "timeout_seconds": 30,
+    "admin_only": false,
+    "allowed_scopes": ["group", "private"]
+  },
+  {
+    "name": "example_http",
+    "transport": "http",
+    "url": "http://127.0.0.1:9000/mcp",
+    "enabled": false,
+    "timeout_seconds": 30,
+    "headers": {}
+  }
+]

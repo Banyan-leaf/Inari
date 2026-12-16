@@ -1,0 +1,41 @@
+.env
+.env.*
+!.env.example
+
+# 运行期数据、登录态、共享文件与本地镜像归档
+docker/data/*
+!docker/data/postgres/
+!docker/data/neo4j/
+docker/data/postgres/*
+!docker/data/postgres/backups/
+docker/data/postgres/backups/*
+!docker/data/postgres/backups/.gitkeep
+docker/data/neo4j/*
+!docker/data/neo4j/logs/
+!docker/data/neo4j/backups/
+docker/data/neo4j/logs/*
+!docker/data/neo4j/logs/.gitkeep
+docker/data/neo4j/backups/*
+!docker/data/neo4j/backups/.gitkeep
+docker/images/
+docker/napcat/config/*
+!docker/napcat/config/.gitkeep
+docker/napcat/qq/*
+!docker/napcat/qq/.gitkeep
+docker/shared/*
+!docker/shared/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# 前端/编辑器
+node_modules/
+.vscode/
+.idea/
+*.swp

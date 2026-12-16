@@ -1,0 +1,196 @@
+"""M2 图谱抽取：从本轮记忆抽取实体与关系，严格校验 JSON。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import time
+from typing import Sequence
+from uuid import UUID
+
+from ports.llm import LlmClient, LlmMessage, LlmResponse
+from ports.memory import MemoryRecord
+from shared.json_parse import parse_json_object
+
+ALLOWED_ENTITY_TYPES = {"Person", "Group", "Topic", "Project", "Event"}
+ALLOWED_RELATION_TYPES = {
+    "PREFERS",
+    "OWNS",
+    "LIVES_IN",
+    "WORKS_AS",
+    "MEMBER_OF",
+    "PART_OF",
+    "RELATES_TO",
+    "CAUSED",
+    "KNOWS",
+    "LOCATED_IN",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class RawGraphEntity:
+    key: str
+    name: str
+    entity_type: str
+    aliases: tuple[str, ...] = ()
+    confidence: float = 0.8
+
+
+@dataclass(frozen=True, slots=True)
+class RawGraphRelation:
+    source_key: str
+    relation_type: str
+    target_key: str
+    confidence: float
+    memory_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class GraphExtractionResult:
+    entities: tuple[RawGraphEntity, ...] = ()
+    relations: tuple[RawGraphRelation, ...] = ()
+    usage: LlmResponse | None = None
+    latency_ms: int = 0
+
+
+def _clamp(value: object, default: float) -> float:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number):
+        return default
+    return min(1.0, max(0.0, number))
+
+
+def _clean_text(value: object, max_chars: int = 80) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split()).strip()[:max_chars]
+
+
+def _alias_list(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    aliases: list[str] = []
+    for raw in value[:10]:
+        alias = _clean_text(raw)
+        if alias and alias not in aliases:
+            aliases.append(alias)
+    return tuple(aliases)
+
+
+class GraphExtractor:
+    def __init__(self, llm: LlmClient, system_prompt: str) -> None:
+        self._llm = llm
+        self._system_prompt = system_prompt
+
+    async def extract(
+        self, memories: Sequence[MemoryRecord]
+    ) -> GraphExtractionResult:
+        memories = list(memories)
+        if not memories:
+            return GraphExtractionResult()
+        memory_lines = "\n".join(
+            f'<memory id="{memory.id}">{memory.content}</memory>'
+            for memory in memories
+        )
+        prompt = f"<memories>\n{memory_lines}\n</memories>"
+        messages = [
+            LlmMessage(role="system", content=self._system_prompt),
+            LlmMessage(role="user", content=prompt),
+        ]
+        started = time.perf_counter()
+        response = await self._llm.chat(
+            messages,
+            model_role="utility",
+            temperature=0.0,
+            json_mode=True,
+        )
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        payload = parse_json_object(response.text)
+        raw_entities = payload.get("entities")
+        raw_relations = payload.get("relations")
+
+        entities: dict[str, RawGraphEntity] = {}
+        if isinstance(raw_entities, list):
+            for raw in raw_entities[:30]:
+                if not isinstance(raw, dict):
+                    continue
+                key = _clean_text(raw.get("key"), 60)
+                name = _clean_text(raw.get("name"))
+                if not key or not name or key in entities:
+                    continue
+                entity_type = _clean_text(raw.get("type")) or "Topic"
+                if entity_type not in ALLOWED_ENTITY_TYPES:
+                    entity_type = "Topic"
+                entities[key] = RawGraphEntity(
+                    key=key,
+                    name=name,
+                    entity_type=entity_type,
+                    aliases=_alias_list(raw.get("aliases")),
+                    confidence=_clamp(raw.get("confidence"), 0.8),
+                )
+
+        relation_rows = raw_relations if isinstance(raw_relations, list) else []
+        if any(
+            isinstance(row, dict)
+            and (str(row.get("source") or "").strip() == "user"
+                 or str(row.get("target") or "").strip() == "user")
+            for row in relation_rows
+        ):
+            entities.setdefault(
+                "user",
+                RawGraphEntity(
+                    key="user",
+                    name="用户",
+                    entity_type="Person",
+                    aliases=("用户", "我"),
+                    confidence=0.95,
+                ),
+            )
+
+        allowed_memory_ids = {memory.id for memory in memories}
+        first_memory_id = memories[0].id
+        relations: list[RawGraphRelation] = []
+        seen: set[tuple[str, str, str, UUID]] = set()
+        for raw in relation_rows[:50]:
+            if not isinstance(raw, dict):
+                continue
+            source = _clean_text(raw.get("source"), 60)
+            target = _clean_text(raw.get("target"), 60)
+            if source not in entities or target not in entities or source == target:
+                continue
+            relation_type = (_clean_text(raw.get("type"), 40) or "RELATES_TO").upper()
+            if relation_type not in ALLOWED_RELATION_TYPES:
+                relation_type = "RELATES_TO"
+            raw_memory_id = str(raw.get("memory_id") or "").strip()
+            try:
+                memory_id = UUID(raw_memory_id)
+            except (ValueError, TypeError, AttributeError):
+                memory_id = None
+            if memory_id not in allowed_memory_ids:
+                if len(memories) != 1:
+                    continue
+                memory_id = first_memory_id
+            assert memory_id is not None
+            dedupe_key = (source, relation_type, target, memory_id)
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            relations.append(
+                RawGraphRelation(
+                    source_key=source,
+                    relation_type=relation_type,
+                    target_key=target,
+                    confidence=_clamp(raw.get("confidence"), 0.7),
+                    memory_id=memory_id,
+                )
+            )
+
+        return GraphExtractionResult(
+            entities=tuple(entities.values()),
+            relations=tuple(relations),
+            usage=response,
+            latency_ms=latency_ms,
+        )

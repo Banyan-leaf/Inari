@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+docker/data
+docker/images
+docker/napcat
+docker/shared
+logs
+docs
+__pycache__
+*.py[cod]
+.pytest_cache
+.venv
