@@ -20,7 +20,7 @@
 
 Inari 是一个面向 QQ 群聊和私聊的长期记忆型 AI 机器人。它以 **SnowLuma + AstrBot** 作为 QQ 接入层，以 Inari 自研核心负责对话、记忆、知识图谱、工具调用、权限审批和管理台。
 
-当前默认人格是「稻荷 / 白麗月汐」（`SOC-A002`）。Inari 使用 PostgreSQL + pgvector 保存消息和长期记忆，使用 Neo4j 保存可重建的知识图谱投影，通过 MCP / Composio 接入外部工具，并提供 Run-Studio 专属文件分发能力。
+当前默认人格是「白麗月汐」（代号：稻荷）。Inari 使用 PostgreSQL + pgvector 保存消息和长期记忆，使用 Neo4j 保存可重建的知识图谱投影，通过 MCP / Composio 接入外部工具，并提供 Run-Studio 专属文件分发能力。
 
 > 一句话概括：这不是一个只负责聊天的机器人，而是一个带有人格、跨会话长期记忆、知识图谱、工具调用、权限治理和本地管理台的 QQ AI 助手。
 
@@ -623,7 +623,7 @@ curl http://127.0.0.1:18080/health
 - `/remember`、`/correct`、`/forget` 统一记忆命令
 - 记忆修改后的自动重嵌入和图谱重建
 - 两级 MCP / Composio 工具目录
-- Run-Studio 分发和 SQLite 水印记录
+- 文件分发和接收者水印记录
 - 本地管理台、审计、备份和评测脚本
 
 后续方向：
