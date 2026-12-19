@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/DeepSeek-LLM-4D6BFE" alt="DeepSeek">
   <img src="https://img.shields.io/badge/MCP-Tools-6B7280" alt="MCP">
   <img src="https://img.shields.io/badge/Composio-53%20Toolkits-111827" alt="Composio">
-  <img src="https://img.shields.io/badge/License-GPL--3.0-3DA639" alt="GPL-3.0">
+  <img src="https://img.shields.io/badge/License-Apache--2.0-D22128?logo=apache&logoColor=white" alt="Apache-2.0">
 </p>
 
 Inari 是一个面向 QQ 群聊和私聊的长期记忆型 AI 机器人。它以 **SnowLuma + AstrBot** 作为 QQ 接入层，以 Inari 自研核心负责对话、记忆、知识图谱、工具调用、权限审批和管理台。
