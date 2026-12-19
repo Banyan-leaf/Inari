@@ -38,6 +38,7 @@ from ports.tools import (
 from shared.tool_settings import ToolSettings
 from units.AuditUnit.service import AuditService
 from units.PermissionUnit.service import PermissionService
+from units.ToolUnit.catalog import build_big_tools, render_catalog
 from units.ToolUnit.metadata import (
     format_tool_description,
     metadata_warnings,
@@ -246,6 +247,50 @@ class McpManager(ToolApprovalAdmin):
             )
         return result
 
+    def _tool_accessible(self, tool: Tool, context: ToolContext) -> bool:
+        """统一的工具可见性/权限判断（列表、目录与大工具展开共用）。"""
+
+        manifest = tool.manifest
+        if not self._is_enabled(manifest):
+            return False
+        if context.scope.type not in manifest.allowed_scopes:
+            return False
+        if manifest.admin_only and not context.is_admin:
+            return False
+        if manifest.risk != "read" and not context.is_admin:
+            return False
+        if self._policy_for(context.scope, context.user_id, manifest.name)["decision"] == "deny":
+            return False
+        if self._settings.allowed_tools and manifest.name not in self._settings.allowed_tools:
+            return False
+        return True
+
+    def _visible_tools(self, context: ToolContext) -> dict[str, Tool]:
+        return {
+            name: tool
+            for name, tool in self._tools.items()
+            if self._tool_accessible(tool, context)
+        }
+
+    def tool_catalog(
+        self, *, scope: MemoryScope, is_admin: bool, user_id: str | None = None
+    ) -> str:
+        """返回一级大工具目录文本；two-level 模式下由 ChatUnit 注入系统提示。"""
+
+        context = ToolContext(
+            scope=scope,
+            user_id=user_id or "",
+            request_id="tool-catalog",
+            is_admin=is_admin,
+        )
+        visible = self._visible_tools(context)
+        include_composio = any(
+            getattr(tool, "server_name", None) == "composio"
+            for tool in visible.values()
+        )
+        groups = build_big_tools(visible, include_composio=include_composio)
+        return render_catalog(groups)
+
     def list_tool_specs(
         self,
         *,
@@ -254,32 +299,32 @@ class McpManager(ToolApprovalAdmin):
         user_id: str | None = None,
         query: str | None = None,
     ) -> list[LlmToolSpec]:
-        """list_tool_specs：实现自建 MCP 工具管理器：注册、权限、参数校验、审批、超时与审计对应逻辑。
+        """返回本轮直接暴露给模型的小工具；two-level 模式只暴露内置工具与两个网关工具。"""
 
-        Args:
-            scope: 记忆作用域。（MemoryScope）
-            is_admin: 参数。（bool）
-            user_id: QQ 用户 ID。（str | None）
-            query: 参数。（str | None）
-
-        Returns:
-            list[LlmToolSpec]。
-        """
+        context = ToolContext(
+            scope=scope,
+            user_id=user_id or "",
+            request_id="tool-list",
+            is_admin=is_admin,
+        )
+        visible = self._visible_tools(context)
+        if self._settings.two_level_enabled:
+            specs: list[LlmToolSpec] = []
+            for tool in visible.values():
+                if getattr(tool, "source", "builtin") == "mcp":
+                    continue
+                manifest = tool.manifest
+                specs.append(
+                    LlmToolSpec(
+                        name=manifest.name,
+                        description=format_tool_description(manifest),
+                        parameters=manifest.parameters,
+                    )
+                )
+            return specs
         candidates: list[tuple[LlmToolSpec, object]] = []
-        for tool in self._tools.values():
+        for tool in visible.values():
             manifest = tool.manifest
-            if not self._is_enabled(manifest):
-                continue
-            if scope.type not in manifest.allowed_scopes:
-                continue
-            if manifest.admin_only and not is_admin:
-                continue
-            if manifest.risk != "read" and not is_admin:
-                continue
-            if self._policy_for(scope, user_id, manifest.name)["decision"] == "deny":
-                continue
-            if self._settings.allowed_tools and manifest.name not in self._settings.allowed_tools:
-                continue
             spec = LlmToolSpec(
                 name=manifest.name,
                 description=format_tool_description(manifest),
@@ -301,6 +346,191 @@ class McpManager(ToolApprovalAdmin):
             order = {name: index for index, name in enumerate(route.selected)}
             candidates.sort(key=lambda item: order.get(item[1].name, 10**9))
         return [spec for spec, _ in candidates]
+
+    async def select_small_tools(
+        self,
+        *,
+        groups: object,
+        query: str,
+        context: ToolContext,
+        limit: int = 12,
+    ) -> str:
+        """异步展开所选大工具下的小工具清单（供 inari_select_tools 调用）。"""
+
+        if not isinstance(groups, list):
+            groups = []
+        group_ids = [str(item).strip() for item in groups if str(item).strip()]
+        group_ids = list(dict.fromkeys(group_ids))[:8]
+        if not group_ids:
+            return json.dumps(
+                {"ok": False, "error": "groups 不能为空，请传大工具 ID（如 mcp:valyu、composio:tavily）。"},
+                ensure_ascii=False,
+            )
+        limit = max(1, min(int(limit or 12), 20))
+        visible = self._visible_tools(context)
+        results: list[dict[str, object]] = []
+        for group_id in group_ids:
+            if group_id.startswith("mcp:"):
+                server = group_id.split(":", 1)[1].strip()
+                server_tools = [
+                    tool
+                    for tool in visible.values()
+                    if getattr(tool, "source", "builtin") == "mcp"
+                    and getattr(tool, "server_name", None) == server
+                ]
+                if not server_tools:
+                    results.append({"group": group_id, "error": "大工具不存在或当前不可访问。"})
+                    continue
+                manifests = [tool.manifest for tool in server_tools]
+                selected_names: list[str] | None = None
+                if len(manifests) > limit:
+                    route = ToolRouter(limit=limit, min_tools=1).select(query or "", manifests)
+                    selected_names = list(route.selected)
+                if selected_names is not None:
+                    order = {name: index for index, name in enumerate(selected_names)}
+                    server_tools = [
+                        tool for tool in server_tools if tool.manifest.name in order
+                    ]
+                    server_tools.sort(key=lambda tool: order[tool.manifest.name])
+                items = []
+                for tool in server_tools[:limit]:
+                    manifest = tool.manifest
+                    items.append(
+                        {
+                            "tool": manifest.name,
+                            "description": format_tool_description(manifest)[:1200],
+                            "parameters": manifest.parameters,
+                        }
+                    )
+                results.append({"group": group_id, "kind": "mcp", "tools": items})
+                continue
+
+            if group_id.startswith("composio:"):
+                slug = group_id.split(":", 1)[1].strip()
+                search_name = "mcp_composio_composio_search_tools"
+                schema_name = "mcp_composio_composio_get_tool_schemas"
+                if not slug or search_name not in visible:
+                    results.append({"group": group_id, "error": "Composio 当前不可用或无权限。"})
+                    continue
+                search_args = {
+                    "queries": [
+                        {
+                            "use_case": query or f"tools provided by {slug}",
+                            "known_fields": f"toolkit: {slug}",
+                        }
+                    ]
+                }
+                search_result = await self.execute_tool_call(search_name, search_args, context)
+                if not search_result.ok:
+                    results.append(
+                        {"group": group_id, "error": search_result.content[:400]}
+                    )
+                    continue
+                try:
+                    payload = json.loads(search_result.content)
+                except ValueError:
+                    results.append({"group": group_id, "error": "Composio 搜索结果不是 JSON。"})
+                    continue
+                data = payload.get("data") if isinstance(payload, dict) and isinstance(payload.get("data"), dict) else payload
+                if not isinstance(data, dict):
+                    results.append({"group": group_id, "error": "Composio 搜索结果格式异常。"})
+                    continue
+                schemas = data.get("tool_schemas")
+                schemas = schemas if isinstance(schemas, dict) else {}
+                ordered_slugs: list[str] = []
+                for entry in data.get("results") or []:
+                    if not isinstance(entry, dict):
+                        continue
+                    for key in ("primary_tool_slugs", "related_tool_slugs"):
+                        for slug_item in entry.get(key) or []:
+                            if isinstance(slug_item, str) and slug_item not in ordered_slugs:
+                                ordered_slugs.append(slug_item)
+                for key in schemas:
+                    if isinstance(key, str) and key not in ordered_slugs:
+                        ordered_slugs.append(key)
+                ordered_slugs = ordered_slugs[:limit]
+                missing = [
+                    slug_item
+                    for slug_item in ordered_slugs
+                    if not isinstance(schemas.get(slug_item), dict)
+                    or not schemas[slug_item].get("input_schema")
+                ]
+                full_schemas: dict[str, object] = {}
+                if missing and schema_name in visible:
+                    full_result = await self.execute_tool_call(
+                        schema_name, {"tool_slugs": missing}, context
+                    )
+                    if full_result.ok:
+                        try:
+                            full_payload = json.loads(full_result.content)
+                            full_data = (
+                                full_payload.get("data")
+                                if isinstance(full_payload, dict)
+                                and isinstance(full_payload.get("data"), dict)
+                                else full_payload
+                            )
+                            if isinstance(full_data, dict):
+                                full_schemas = full_data.get("tool_schemas") or {}
+                        except ValueError:
+                            full_schemas = {}
+                items = []
+                for tool_slug in ordered_slugs:
+                    entry = schemas.get(tool_slug)
+                    entry = entry if isinstance(entry, dict) else {}
+                    full_entry = full_schemas.get(tool_slug) if isinstance(full_schemas, dict) else None
+                    if isinstance(full_entry, dict):
+                        description = full_entry.get("description") or entry.get("description") or ""
+                        parameters = full_entry.get("input_schema") or entry.get("input_schema") or {}
+                    else:
+                        description = entry.get("description") or ""
+                        parameters = entry.get("input_schema") or {}
+                    items.append(
+                        {
+                            "tool": f"composio:{tool_slug}",
+                            "tool_slug": tool_slug,
+                            "description": str(description)[:800],
+                            "parameters": parameters,
+                        }
+                    )
+                results.append({"group": group_id, "kind": "composio", "tools": items})
+                continue
+
+            results.append(
+                {"group": group_id, "error": "未知大工具 ID；请使用目录中的 mcp:<server> 或 composio:<toolkit>。"}
+            )
+        return json.dumps(
+            {
+                "ok": True,
+                "note": "小工具已展开。请挑选需要的小工具，用 inari_call_tool 的 tool 字段填 tool 值、arguments 填参数对象。",
+                "groups": results,
+            },
+            ensure_ascii=False,
+        )
+
+    async def call_small_tool(
+        self,
+        *,
+        tool_name: str,
+        arguments: dict[str, Any],
+        context: ToolContext,
+    ) -> ToolResult:
+        """按小工具名称执行；Composio 小工具经 MULTI_EXECUTE 元工具执行。"""
+
+        if tool_name in {"inari_select_tools", "inari_call_tool"}:
+            return ToolResult(False, "网关工具不能通过 inari_call_tool 递归调用。", "ToolDenied")
+        if tool_name.startswith("composio:"):
+            slug = tool_name.split(":", 1)[1].strip()
+            if not slug:
+                return ToolResult(False, "缺少 Composio 小工具 slug。", "InvalidArguments")
+            return await self.execute_tool_call(
+                "mcp_composio_composio_multi_execute_tool",
+                {
+                    "tools": [{"tool_slug": slug, "arguments": arguments}],
+                    "sync_response_to_workbench": False,
+                },
+                context,
+            )
+        return await self.execute_tool_call(tool_name, arguments, context)
 
     @staticmethod
     def _safe_text(value: object, max_chars: int) -> str:

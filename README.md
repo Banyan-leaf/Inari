@@ -1,24 +1,25 @@
 # Inari
 
-QQ 群聊/私聊机器人。当前已完成 M0 基础链路、M1 检索底座与 DeepSeek 在线对话/记忆抽取：
+QQ 群聊/私聊机器人。当前已完成 M0 基础链路、M1 检索底座、M2 图谱、M3 工具调用与 M4 管理台，并已切换到 AstrBot + SnowLuma 技术栈：
 
 ```text
-QQ ⇄ NapCat（OneBot v11）──反向 WebSocket──▶ NoneBot2
-                                              ├─ GET /health
-                                              ├─ /ping、/help
-                                              ├─ ChatUnit：DeepSeek 对话
-                                              └─ MemoryUnit：检索 / 改写 / 后台抽取
-
-PostgreSQL 16 + pgvector：messages / memories / conversation_summaries / retrieval_logs
-Neo4j 5.26：图谱基础约束（M2 再接同步）
+QQ ⇄ SnowLuma（OneBot v11）──反向 WebSocket──▶ AstrBot（aiocqhttp 平台）
+                                                   └─ astrbot_plugin_inari
+                                                        ├─ 消息分发 / 命令路由
+                                                        ├─ ChatUnit：DeepSeek 对话
+                                                        └─ MemoryUnit / GraphUnit / ToolUnit
 ```
+
+- **SnowLuma**：QQ 协议端（替代 NapCat），Docker 本地运行，提供 OneBot v11 反向 WebSocket 客户端能力。
+- **AstrBot**：机器人框架层（替代 NoneBot），只负责平台适配与插件生命周期；QQ 消息全部交给 `astrbot_plugin_inari`。
+- **Inari 核心**：`system/` 下的协议无关代码保持原样，记忆/图谱/工具/管理台全部保留。
 
 配套服务：
 
-- PostgreSQL 16 + pgvector（当前镜像 `pgvector/pgvector:pg16`，实测 PG 16.16 + pgvector 0.8.7；内部 5432，仅容器网络可达）
-- Neo4j 5.26 Community（当前镜像 `neo4j:5.26`，实测 5.26.30；内部 7687，仅容器网络可达）
-- NapCat WebUI 仅绑定 `127.0.0.1:6099`；NoneBot 容器内 8080 仅映射宿主机回环 `127.0.0.1:18080`（M4 管理台），公网不暴露
-- 数据库运行数据使用 Docker 命名卷 `inari_postgres_data`、`inari_neo4j_data`。`/mnt/d` 是 drvfs，容器内 `chmod` 不生效，`initdb` 会因目录权限为 777 失败；备份目录仍绑定到 D 盘：`docker/data/postgres/backups`、`docker/data/neo4j/backups`
+- PostgreSQL 16 + pgvector（内部 5432）、Neo4j 5.26（内部 7687）
+- SnowLuma WebUI 仅绑定回环 `127.0.0.1:5099`，QQ 扫码远程桌面仅绑定回环 `127.0.0.1:6081`
+- AstrBot Dashboard 仅绑定回环 `127.0.0.1:6185`；Inari M4 管理台仅绑定回环 `127.0.0.1:18080`（容器内 8080）
+- 数据库运行数据使用 Docker 命名卷 `inari_postgres_data`、`inari_neo4j_data`；备份目录绑定 D 盘 `docker/data/postgres/backups`、`docker/data/neo4j/backups`
 
 ## 架构（DawnSys 对齐 Phase A–G 已完成）
 
@@ -33,38 +34,40 @@ DawnSys 对齐规划与最终状态见 [docs/architecture/dawnsys-alignment.md](
 - `ports/db`：数据库端口定义，顶层 `ports/*` 兼容导出
 - `test_architecture.py`：依赖方向与职责守卫
 
-验收基线：88 项单元测试、28 项集成测试、M4 `overall_ok=True`、QQ 私聊/群聊与双用户群聊隔离冒烟通过。
-
-- 入口：`system/composition/bootstrap.py`，生命周期在 `system/composition/runtime.py`。
-- 单元：`ChatUnit`、`MemoryUnit`、`GraphUnit`、`ToolUnit`、`McpUnit`（MCP 生命周期/配置）、`PermissionUnit`（scope 策略）、`AuditUnit`（工具/管理审计）、`AdminUnit`（管理台应用服务）。
-- 核心：`core/context`、`core/tool_calling`。
-- 端口：`ports/` 定义领域/适配器边界；`adapters/driving/http/admin.py` 只依赖 `AdminService` 端口，不依赖 composition。
-- 出站消息：`adapters/driven/messaging/onebot.py` 实现消息发送端口。
-- 架构守卫：`system/tests/unit/test_architecture.py` 检查 ports/core/units/adapters/shared 的依赖方向。
-- 不再保留未使用的空壳目录与 `.gitkeep`；预留单元已经实现或移除。
+- 组合根：`system/composition/bootstrap.py` 的 `build_application()`，由 AstrBot 插件在 `initialize()` 中构建并启动。
+- 消息分发：`system/adapters/driving/message_dispatcher.py`，协议无关；AstrBot 事件在 `integrations/astrbot_plugin_inari/main.py` 中翻译为 `InboundRoute`。
+- 管理台 HTTP：`system/adapters/driving/http/admin.py` 与 `health.py` 运行在插件进程内的 Quart/Hypercorn（8080），保留原 Bearer Token Admin API。
+- 出站消息：跨作用域主动消息通过 `CallbackMessenger` 注入 AstrBot 的 `context.send_message()`。
+- 架构守卫：`system/tests/unit/test_architecture.py` 检查 ports/core/units/adapters/shared 的依赖方向，并确认 OneBot/NoneBot 驱动目录已移除。
 
 ## 目录
 
 ```text
 Inari/
-├── start_clean.py                 # 根级唯一入口
-├── Dockerfile / requirements.txt
-├── docker-compose.yml
+├── Dockerfile                     # AstrBot 基础镜像 + Inari 依赖
+├── docker-compose.yml             # astrbot / snowluma / migrate / postgres / neo4j
+├── requirements.txt
 ├── .env.example                   # 配置模板；真实 .env 不入库
+├── integrations/
+│   └── astrbot_plugin_inari/      # AstrBot 插件（消息桥接 + 进程内 HTTP 服务）
 ├── system/
 │   ├── ports/                     # 抽象端口（仅标准库）
-│   ├── units/                     # ChatUnit 对话编排；MemoryUnit 检索/抽取/改写
-│   ├── adapters/driving/          # OneBot v11 入站、HTTP /health
-│   ├── adapters/driven/           # PG 记忆仓储；DeepSeek 与 Embedding 适配器
-│   ├── composition/bootstrap.py   # 唯一装配点
-│   ├── shared/                    # M0 参数、PG/记忆设置、人格加载
+│   ├── units/                     # ChatUnit / MemoryUnit / GraphUnit / ToolUnit / ...
+│   ├── adapters/driving/          # message_dispatcher、Quart HTTP 管理台
+│   ├── adapters/driven/           # PG/Neo4j/模型/MCP/回调消息发送适配器
+│   ├── composition/bootstrap.py   # 框架无关组合根
+│   ├── shared/                    # 配置、日志、人格加载
 │   ├── config/personas/           # 角色人格 JSON
 │   ├── sql/                       # PG 迁移、Neo4j 初始化脚本
-│   ├── scripts/migrate.py         # PG 迁移执行器
-│   └── tests/{unit,integration}/  # unittest 与 PostgreSQL/WS 集成测试
-├── docs/architecture/             # M0/M1 架构说明
-├── docker/                        # 运行期数据、NapCat 持久化、共享目录
-├── frontend/console/              # 预留
+│   ├── scripts/                   # migrate、评测、备份、SnowLuma 镜像导入
+│   └── tests/{unit,integration}/  # unittest 与集成测试
+├── docs/architecture/
+├── docker/
+│   ├── astrbot/                   # 首次启动 seed 配置
+│   ├── snowluma/                  # QQ 登录态/数据持久化
+│   ├── data/                      # PG/Neo4j 备份与日志
+│   └── shared/                    # 运行期 JSONL 与报告
+├── frontend/console/              # 管理台静态资源
 └── logs/
 ```
 
@@ -74,13 +77,13 @@ Inari/
 
 ```bash
 cp .env.example .env
-# 编辑 .env：至少替换 NAPCAT_WEBUI_TOKEN、ONEBOT_ACCESS_TOKEN、
+# 编辑 .env：至少替换 SNOWLUMA_VNC_PASSWD、ONEBOT_ACCESS_TOKEN、ASTRBOT_DASHBOARD_PASSWORD、
 # POSTGRES_PASSWORD、NEO4J_PASSWORD、DEEPSEEK_API_KEY 与 SUPERUSERS（真实管理员 QQ）。
 # 角色人格默认 PERSONA_ID=SOC-A002；清空可关闭。
 # 如需语义向量检索，再填 EMBEDDING_BASE_URL / API_KEY / MODEL / DIM。
 ```
 
-没有 shell 工具时可在项目根目录一次性生成四个随机值（不会打印到终端）：
+没有 shell 工具时可在项目根目录一次性生成随机值（不会打印到终端）：
 
 ```bash
 python3 - <<'PY'
@@ -89,27 +92,32 @@ import secrets
 
 p = Path(".env")
 text = p.read_text(encoding="utf-8")
-for key in ("NAPCAT_WEBUI_TOKEN", "ONEBOT_ACCESS_TOKEN", "POSTGRES_PASSWORD", "NEO4J_PASSWORD"):
+for key in (
+    "SNOWLUMA_VNC_PASSWD",
+    "ONEBOT_ACCESS_TOKEN",
+    "ASTRBOT_DASHBOARD_PASSWORD",
+    "POSTGRES_PASSWORD",
+    "NEO4J_PASSWORD",
+):
     for line in text.splitlines():
         if line.startswith(key + "="):
-            text = text.replace(line, key + "=" + secrets.token_hex(32), 1)
+            text = text.replace(line, key + "=" + secrets.token_urlsafe(24), 1)
             break
 p.write_text(text, encoding="utf-8")
 PY
 ```
 
-`.env` 同时供 Docker Compose 插值和 NoneBot 运行时使用。不要提交它。
+`.env` 同时供 Docker Compose 插值和 AstrBot 插件/Inari 核心使用。不要提交它。
 
-### 2. 准备 NapCat 固定版本镜像
+### 2. 准备 SnowLuma 固定版本镜像
 
-NapCat 的 Docker Hub 仓库 `mlikiowa/napcat-docker` 已下架。Compose 固定使用 `mlikiowa/napcat-docker:v4.18.42`，从存档 Release 的镜像 tar 导入。项目自带断点并发下载脚本（校验 SHA256 后自动 `docker load`）：
+上游 SnowLuma 已停止公开，Docker Hub 官方镜像已下架。本项目使用公开归档仓库保存的 `v2.4.2` Docker 镜像 tar，脚本校验 SHA256 后 `docker load`：
 
 ```bash
-python3 system/scripts/fetch_napcat_image.py
+python3 system/scripts/fetch_snowluma_image.py
 ```
 
-镜像归档来源：<https://github.com/XueyuanPang-Google/NapCatQQ/releases/tag/v4.18.42>。
-本机为 x86_64，使用 amd64 归档；其他架构需替换对应 tar。
+下载归档后本地镜像名为 `docker.m.daocloud.io/motricseven7/snowluma:v2.4.2`（与 `docker-compose.yml`、`.env` 默认值一致）。归档来源：<https://github.com/XingYunStar/snowluma/releases/tag/v2.4.2>。
 
 ### 3. 启动
 
@@ -118,30 +126,39 @@ docker compose up -d --build
 docker compose ps
 ```
 
-启动顺序中 `migrate` 是一次性服务：PostgreSQL healthy 后执行迁移并退出 0，随后 NoneBot 启动。`docker compose ps -a` 里看到 `migrate Exited (0)` 属于正常结果。
+`migrate` 是一次性服务：PostgreSQL healthy 后执行迁移并退出 0，随后 AstrBot 启动。
 
 验收起点：
 
-- `nonebot`、`postgres`、`neo4j` 为 healthy。
-- `napcat` 正常运行。
-- `migrate` 为 `Exited (0)`。
-- 仅 `127.0.0.1:6099` 对宿主机发布。
+- `astrbot` 为 healthy（`/health` 在容器内 8080 可达）
+- `snowluma` 正常运行
+- `postgres`、`neo4j` 为 healthy
+- `migrate` 为 `Exited (0)`
+- 仅 `127.0.0.1:6185`、`127.0.0.1:18080`、`127.0.0.1:5099`、`127.0.0.1:6081` 对宿主机发布
 
-## NapCat 登录与反向 WebSocket
+### 4. 登录 QQ（SnowLuma）
 
-1. 用容器日志里的 WebUI 地址打开 `http://127.0.0.1:6099/webui`，Token 使用 `.env` 的 `NAPCAT_WEBUI_TOKEN`。
-2. 使用**机器人小号**扫码登录 QQ（不要用主号）。
-3. 进入“网络配置 → 新建 → WebSocket 客户端”，填写：
+1. 浏览器打开远程桌面 `http://127.0.0.1:6081`，密码为 `.env` 的 `SNOWLUMA_VNC_PASSWD`。
+2. 在远程桌面里用手机 QQ 扫描机器人**小号**二维码登录，保持 QQ 进程运行。
+3. 查看 SnowLuma WebUI 初始密码：`docker logs inari-snowluma 2>&1 | grep "initial credentials"`，打开 `http://127.0.0.1:5099` 登录并修改密码。
+4. 在 SnowLuma WebUI 的节点配置中，为已登录的小号添加 OneBot v11 网络配置，选择 **WebSocket 客户端（主动连接）**，填写：
 
    | 字段 | 值 |
    | --- | --- |
-   | 名称 | `nonebot` |
-   | 启用 | 开 |
-   | URL | `ws://nonebot:8080/onebot/v11/ws` |
-   | Token | 与 `.env` 的 `ONEBOT_ACCESS_TOKEN` 相同 |
+   | URL | `ws://astrbot:6199/ws` |
+   | Access Token | 与 `.env` 的 `ONEBOT_ACCESS_TOKEN` 相同 |
    | 消息格式 | `Array` |
 
-4. 保存并确认连接成功。QQ 登录态持久化在 `docker/napcat/qq/`，NapCat 配置持久化在 `docker/napcat/config/`。
+5. 保存并启用。QQ 登录态持久化在 `docker/snowluma/config/`、`docker/snowluma/local/`。
+
+### 5. AstrBot 与 Inari
+
+- AstrBot Dashboard：`http://127.0.0.1:6185`，用户名 `astrbot`，密码为 `.env` 的 `ASTRBOT_DASHBOARD_PASSWORD`（留空则首次启动日志打印随机密码）。
+- 首次启动会自动写入 `docker/astrbot/data/cmd_config.json`：`platform` 为 `qq_snowluma`（type `aiocqhttp`，反向 WS 端口 6199，Token 来自 `ONEBOT_ACCESS_TOKEN`）。`wake_prefix` 置空，避免 AstrBot 吃掉 Inari 的 `/` 命令前缀。
+- 插件 `astrbot_plugin_inari` 默认从 `/app/system` 导入 Inari 核心；容器内 `/app/system` 绑定宿主机 `system/`，修改代码后重启 `astrbot` 即生效。
+- Inari 管理台：`http://127.0.0.1:18080/health`、`/admin`、`/admin/api/*`；Bearer Token 使用 `.env` 的 `ADMIN_API_TOKEN`。
+
+**注意**：Inari 的命令触发（`/ping`、`/help` 等）由 Inari Router 自己处理；AstrBot 仅作为平台框架，消息处理插件会调用 `event.stop_event()` 阻止 AstrBot 自带 LLM 抢答。
 
 ## 角色人格（SOC-A002）
 
@@ -214,11 +231,11 @@ docker compose ps
 - 工具开关持久化在 `tool_settings`；记忆删除走软删除并触发图谱 outbox；管理操作写入 `admin_audit_logs`。配置快照保存在 `config_snapshots`，包含模型名、工具/MCP 参数、脱敏 MCP 列表、数据库 MCP server 配置、工具开关与策略；不保存 Token/密码/API Key。控制台支持快照 diff 与回滚工具开关、策略、数据库 MCP server 配置（环境来源 MCP、模型、提示词不覆盖）。
 - Web 端批准的审批会调用与 QQ `/approve` 相同的自动续跑链路；最终回复通过已连接 OneBot Bot 发回原 scope。
 - 备份脚本：`system/scripts/backup.sh` 生成 PostgreSQL `pg_dump -Fc`、Neo4j 离线 `neo4j-admin database dump`、`.env` 快照与 SHA256 校验，输出到 `docker/data/backups/<timestamp>/`；保留最近 7 份 + 4 个 ISO 周快照。
-- 恢复脚本：`system/scripts/restore.sh <backup_dir> --drill` 使用临时 PG 库和临时 Neo4j volume 做非破坏演练；生产恢复使用 `RESTORE_CONFIRM=YES system/scripts/restore.sh <backup_dir> --yes`，会停止 nonebot/Neo4j 并覆盖数据库。
+- 恢复脚本：`system/scripts/restore.sh <backup_dir> --drill` 使用临时 PG 库和临时 Neo4j volume 做非破坏演练；生产恢复使用 `RESTORE_CONFIRM=YES system/scripts/restore.sh <backup_dir> --yes`，会停止 astrbot/Neo4j 并覆盖数据库。
 - `.env` 备份含真实的密钥/Token，备份目录应限制访问；恢复不会自动覆盖当前 `.env`。
 - 验收评测：`system/scripts/eval_m4.py --run-tests` 汇总 PG 迁移/表/索引/插件、Neo4j APOC/索引、记忆评测摘要、unit/integration 测试结果，写入 `/shared/m4_acceptance_report.json`，并显示在管理台“评测”页。
 - 配置：`ADMIN_UI_ENABLED`、`ADMIN_API_TOKEN`、`ADMIN_CONSOLE_DIR`、`ADMIN_EVAL_REPORT_PATH`、`ADMIN_ACCEPTANCE_REPORT_PATH`、`EVENT_LOG_PATH`。
-- 结构化日志：`chat.start/chat.retrieval/tool.call/chat.llm/chat.persisted/chat.enqueued/memory.extract/mcp.call` 等事件以 JSON Lines 写入 `/shared/inari-events.jsonl`，统一携带 `request_id`；字段中的密码/Token/secret/authorization 等自动脱敏，token 计数指标保留。NoneBot/loguru 框架日志另写入 `/shared/inari-framework.jsonl`（`FRAMEWORK_LOG_PATH`），每行 JSON 并尝试携带当前 `request_id`。
+- 结构化日志：`chat.start/chat.retrieval/tool.call/chat.llm/chat.persisted/chat.enqueued/memory.extract/mcp.call` 等事件以 JSON Lines 写入 `/shared/inari-events.jsonl`，统一携带 `request_id`；字段中的密码/Token/secret/authorization 等自动脱敏，token 计数指标保留。AstrBot 框架日志（`astrbot` logger）另写入 `/shared/inari-framework.jsonl`（`FRAMEWORK_LOG_PATH`），每行 JSON 并尝试携带当前 `request_id`。
 
 ```bash
 # 真实备份（Neo4j 离线 dump 期间会短暂停止 Neo4j）
@@ -236,7 +253,7 @@ docker compose ps
 RESTORE_CONFIRM=YES ./system/scripts/restore.sh docker/data/backups/<timestamp> --yes
 
 # M4 验收评测（使用独立 inari_test 数据库）
-docker compose exec -T -e PYTHONPATH=/app/system nonebot \
+docker compose exec -T -e PYTHONPATH=/app/system astrbot \
   python /app/system/scripts/eval_m4.py --run-tests
 ```
 
@@ -254,7 +271,7 @@ docker compose exec -T -e PYTHONPATH=/app/system nonebot \
 ```bash
 # 容器状态与健康检查
 docker compose ps
-docker compose exec -T nonebot python -c \
+docker compose exec -T astrbot python -c \
   "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/health').read())"
 
 # PG + pgvector
@@ -274,46 +291,44 @@ docker compose exec -T postgres sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version, checksum, applied_at FROM schema_migrations ORDER BY version;"'
 
 # 达到最大重试次数的后台任务补偿重排
-docker compose exec -T nonebot python /app/system/scripts/retry_failed_jobs.py
+docker compose exec -T astrbot python /app/system/scripts/retry_failed_jobs.py
 
 # M2 图任务重排、补图与投影重建（先 dry-run）
-docker compose exec -T nonebot python /app/system/scripts/retry_failed_graph_sync.py
-docker compose exec -T nonebot python /app/system/scripts/backfill_graph.py --dry-run
-docker compose exec -T nonebot python /app/system/scripts/rebuild_graph_projection.py --dry-run
-docker compose exec -T nonebot python /app/system/scripts/rebuild_graph_projection.py --re-extract
+docker compose exec -T astrbot python /app/system/scripts/retry_failed_graph_sync.py
+docker compose exec -T astrbot python /app/system/scripts/backfill_graph.py --dry-run
+docker compose exec -T astrbot python /app/system/scripts/rebuild_graph_projection.py --dry-run
+docker compose exec -T astrbot python /app/system/scripts/rebuild_graph_projection.py --re-extract
 
 # 向量回填/重建与 HNSW 索引（先 dry-run 再执行）
-docker compose exec -T nonebot python /app/system/scripts/reindex_embeddings.py --dry-run
-docker compose exec -T nonebot python /app/system/scripts/reindex_embeddings.py --batch-size 32
+docker compose exec -T astrbot python /app/system/scripts/reindex_embeddings.py --dry-run
+docker compose exec -T astrbot python /app/system/scripts/reindex_embeddings.py --batch-size 32
 
 # 记忆评测：混合检索 vs 全量摘要基线（写入 D 盘 docker/shared）
-docker compose exec -T nonebot python /app/system/scripts/eval_memory.py --top-k 4 --output /shared/memory_eval_report.json
+docker compose exec -T astrbot python /app/system/scripts/eval_memory.py --top-k 4 --output /shared/memory_eval_report.json
 
 # 单元测试
-docker compose exec -T -e PYTHONPATH=/app/system nonebot python -m unittest discover -s system/tests/unit -v
+docker compose exec -T -e PYTHONPATH=/app/system astrbot python -m unittest discover -s system/tests/unit -v
 
 # 独立测试库（避免生产 worker 抢占测试 turn_jobs / graph_outbox）
-docker compose exec -T -e PYTHONPATH=/app/system nonebot python /app/system/scripts/ensure_test_db.py
+docker compose exec -T -e PYTHONPATH=/app/system astrbot python /app/system/scripts/ensure_test_db.py
 
 # 记忆/图谱 PostgreSQL + Neo4j 集成测试
 docker run --rm --network qqbot --env-file .env -e POSTGRES_DB=inari_test \
   -v "$PWD/system:/app/system:ro" --entrypoint python -e PYTHONPATH=/app/system \
-  inari-nonebot:local -m unittest discover -s system/tests/integration -p 'test_*.py' -v
+  inari-astrbot:local -m unittest discover -s system/tests/integration -p 'test_*.py' -v
 
-# OneBot 反向 WS 传输探测：独立临时占位容器并关闭节流，避免真实模型调用与生产记忆污染
-docker run -d --name inari-probe --network qqbot --env-file .env \
-  -e DEEPSEEK_API_KEY= -e MEMORY_EXTRACTION_ENABLED=false -e MEMORY_QUERY_REWRITE_ENABLED=false \
-  -e CHAT_DEBOUNCE_SECONDS=0 -e CHAT_COOLDOWN_SECONDS=0 \
-  inari-nonebot:local
-docker exec -i inari-probe python - < system/tests/integration/onebot_ws_probe.py
-docker rm -f inari-probe
+# OneBot 反向 WS 传输探测：模拟 SnowLuma 直连 AstrBot 的 aiocqhttp 端口
+# （会真实调用模型并写入测试 scope；自行确保测试 QQ 号不在生产记忆里）
+docker compose exec -T -e ONEBOT_WS_URL=ws://127.0.0.1:6199/ws \
+  -e ONEBOT_WS_PROBE_TIMEOUT=60 astrbot \
+  python /app/system/tests/integration/onebot_ws_probe.py
 ```
 
 真实模型链路可通过私聊机器人或运行真实烟雾测试脚本验证；所有集成测试与烟雾测试使用独立 scope，结束后清理。
 
 ## 安全约束
 
-- 18080（M4 管理台）仅绑定宿主机 `127.0.0.1`，5432/7687 不发布到宿主机；NapCat WebUI 只绑定回环地址，远程访问走 SSH 隧道或带 TLS 的反向代理。
+- 18080（M4 管理台）仅绑定宿主机 `127.0.0.1`，5432/7687 不发布到宿主机；SnowLuma WebUI/noVNC 只绑定回环地址，远程访问走 SSH 隧道或带 TLS 的反向代理。
 - 所有密钥只进根级 `.env`；日志、文档、Compose、测试均不含真实值。
 - `.env`、运行期数据、镜像归档、QQ 登录态均被 `.gitignore` 忽略。
 - `/mnt/d` 是 drvfs，`chmod 600` 未必生效；长期防护依靠 Windows ACL 与不提交密钥。

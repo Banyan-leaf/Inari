@@ -238,7 +238,73 @@
             ]
           }
         }
-      ]
+      ],
+      "parameter_schemas": {
+        "sync_response_to_workbench": {
+          "type": "boolean",
+          "description": "Predictively set true when the response may be large or needed for later scripting. Saves the full response to the workbench while returning an inline preview. If the result is small, keep it inline. Default false."
+        }
+      }
+    },
+    "mcp_valyu_*": {
+      "description": "Valyu 网页与专业数据搜索/研究工具。",
+      "category": "search",
+      "tags": [
+        "搜索",
+        "网页",
+        "研究",
+        "资料",
+        "新闻",
+        "学术",
+        "valyu"
+      ],
+      "when_to_use": "用户需要检索互联网、新闻、学术资料、专题研究，或读取网页内容时使用。",
+      "when_not_to_use": "用户只问时间、个人记忆、美国 SEC 文件或软件文档时不要使用。",
+      "returns": "来源链接、网页内容、研究摘要或研究任务状态。"
+    },
+    "mcp_brightdata_*": {
+      "description": "Bright Data 通用网页搜索、抓取与浏览器操作工具。",
+      "category": "search",
+      "tags": [
+        "搜索",
+        "网页",
+        "抓取",
+        "浏览器",
+        "brightdata"
+      ],
+      "when_to_use": "用户需要联网搜索、读取网页、批量抓取公开页面或操作网页时使用。",
+      "when_not_to_use": "用户只问内部记忆、美国 SEC 文件或软件文档时不要使用；涉及个人隐私数据时不要使用。",
+      "returns": "搜索结果、网页文本或 HTML、截图与抓取任务结果。"
+    },
+    "mcp_predictleads_*": {
+      "description": "PredictLeads 公司情报工具：公司档案、岗位、技术栈、新闻、融资、SEC 文件与产品。",
+      "category": "search",
+      "tags": [
+        "公司",
+        "企业",
+        "融资",
+        "招聘",
+        "技术栈",
+        "情报",
+        "predictleads"
+      ],
+      "when_to_use": "用户需要查询公司档案、融资、招聘、技术栈、新闻、产品或企业情报时使用。",
+      "when_not_to_use": "用户只问个人资料、普通闲聊或实时行情时不要使用。",
+      "returns": "公司、岗位、技术、融资、新闻与产品等结构化记录。"
+    },
+    "mcp_companyenrich_*": {
+      "description": "CompanyEnrich 公司信息检索与补全工具。",
+      "category": "search",
+      "tags": [
+        "公司",
+        "企业",
+        "搜索",
+        "补全",
+        "companyenrich"
+      ],
+      "when_to_use": "用户需要按域名、名称或条件检索公司，查看公司规模、部门人数或公司档案时使用。",
+      "when_not_to_use": "涉及个人邮箱、个人身份或个人信息查询时不要使用。",
+      "returns": "公司档案、公司规模、部门人数等公司数据。"
     }
   }
 }

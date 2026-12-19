@@ -77,7 +77,7 @@
   - 轮转：保留最新 7 份 + 4 个 ISO 周快照
 - 恢复脚本：`system/scripts/restore.sh`
   - `--drill`：PostgreSQL 恢复到临时库并核对 `schema_migrations`；Neo4j 先 load 到临时卷，再启动临时实例并执行查询；结束后清理临时库/容器/卷。
-  - `--yes`：需要 `RESTORE_CONFIRM=YES`；停止 nonebot 与 Neo4j，恢复数据库，再启动服务。不会自动覆盖当前 `.env`。
+  - `--yes`：需要 `RESTORE_CONFIRM=YES`；停止 astrbot 与 Neo4j，恢复数据库，再启动服务。不会自动覆盖当前 `.env`。
 
 ## 结构化日志
 

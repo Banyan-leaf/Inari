@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import asyncpg
 
 from ports.profile import GroupMemberProfile, UserProfile
@@ -22,6 +24,36 @@ class PostgresProfileRepository:
     def __init__(self, pool: asyncpg.Pool) -> None:
         """初始化实例。"""
         self._pool = pool
+
+
+    @staticmethod
+    def _normalize_alias(alias: str | None) -> str:
+        return " ".join(unicodedata.normalize("NFKC", str(alias or "")).casefold().split())
+
+    async def _sync_alias(
+        self, *, alias: str | None, user_id: str, source: str, confidence: float
+    ) -> None:
+        clean = " ".join(str(alias or "").split()).strip()
+        normalized = self._normalize_alias(clean)
+        if len(normalized) < 2 or normalized in {"用户", "我", "自己"}:
+            return
+        await self._pool.execute(
+            """
+            INSERT INTO user_aliases
+                (alias, normalized_alias, subject_user_id, source, confidence)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (normalized_alias, subject_user_id) DO UPDATE SET
+                alias = EXCLUDED.alias,
+                confidence = GREATEST(user_aliases.confidence, EXCLUDED.confidence),
+                is_active = true,
+                updated_at = now()
+            """,
+            clean,
+            normalized,
+            str(user_id),
+            source,
+            float(confidence),
+        )
 
     async def upsert_user_profile(
         self, *, platform: str, user_id: str, nickname: str | None
@@ -47,6 +79,9 @@ class PostgresProfileRepository:
             platform,
             user_id,
             nickname,
+        )
+        await self._sync_alias(
+            alias=nickname, user_id=user_id, source="qq_nickname", confidence=0.75
         )
 
     async def upsert_group_member(
@@ -81,6 +116,12 @@ class PostgresProfileRepository:
             user_id,
             card,
             nickname,
+        )
+        await self._sync_alias(
+            alias=card, user_id=user_id, source="group_card", confidence=0.85
+        )
+        await self._sync_alias(
+            alias=nickname, user_id=user_id, source="qq_nickname", confidence=0.75
         )
 
     async def get_user_profile(self, platform: str, user_id: str) -> UserProfile | None:

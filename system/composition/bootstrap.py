@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-# Inari · 组合根：唯一负责把端口实现接到驱动适配器上的位置
+# Inari · 组合根：构建与机器人框架无关的应用运行时
 # 文件：system/composition/bootstrap.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driving.http.admin, adapters.driving.http.health, adapters.driving.onebot.handlers, composition.runtime, nonebot, nonebot.adapters.onebot.v11, shared.admin_settings, shared.chat_settings 等
-# 联动：被 start_clean 导入
+# 依赖：composition.runtime, shared.*, units.*
+# 联动：被 AstrBot 插件导入
 # 层级：Composition Root
-"""组合根：唯一负责把端口实现接到驱动适配器上的位置。"""
+"""组合根：唯一负责把端口实现接到驱动适配器上的位置。
+
+当前接入层为 AstrBot 插件（integrations/astrbot_plugin_inari），本模块不导入
+任何机器人框架。
+"""
 
 from __future__ import annotations
 
-import nonebot
-from nonebot.adapters.onebot.v11 import Adapter as OneBotV11Adapter
+from dataclasses import dataclass
+import logging
 
-from adapters.driving.http.admin import register_admin_routes
-from adapters.driving.http.health import register_health_route
-from adapters.driving.onebot.handlers import register_onebot_handlers
 from composition.runtime import InariRuntime
 from shared.admin_settings import AdminSettings
 from shared.chat_settings import ChatRuntimeSettings
 from shared.db_settings import PostgresSettings
 from shared.embedding_settings import EmbeddingSettings
 from shared.graph_settings import GraphSettings
-from shared.interaction_settings import InteractionSettings
 from shared.llm_settings import DeepSeekSettings
 from shared.mcp_settings import McpSettings
 from shared.neo4j_settings import Neo4jSettings
@@ -32,25 +32,31 @@ from shared.prompts import load_prompt
 from shared.settings import M0Settings
 from shared.tool_settings import ToolSettings
 from units.ChatUnit.service import PlaceholderChatService
-from units.SchedulerUnit.service import ChatScheduler
-from verticals.ChatModule.service import ChatModule
+
+logger = logging.getLogger("inari.bootstrap")
 
 
-# ============================================================================
-# 1. 主要实现
-# ============================================================================
-def build_application():
-    """build_application：实现组合根：唯一负责把端口实现接到驱动适配器上的位置对应逻辑。"""
-    nonebot.init()
+@dataclass
+class InariApplication:
+    """可启动/停止的 Inari 应用实例。"""
 
-    driver = nonebot.get_driver()
+    settings: M0Settings
+    runtime: InariRuntime
+
+    async def start(self) -> None:
+        await self.runtime.start()
+
+    async def stop(self) -> None:
+        await self.runtime.stop()
+
+
+def build_application(*, messenger: object | None = None) -> InariApplication:
+    """构建 Inari 运行时；消息接入与主动发送由调用方注入。"""
+
     configure_event_logging()
     configure_framework_logging()
-    driver.register_adapter(OneBotV11Adapter)
 
-    settings = M0Settings.from_nonebot()
-    register_health_route(driver)
-
+    settings = M0Settings.from_env()
     persona_settings = PersonaSettings.from_env()
     persona = (
         load_persona(
@@ -64,15 +70,14 @@ def build_application():
         load_prompt("chat_system.txt"), persona
     )
     if persona is not None:
-        nonebot.logger.info(
-            "Persona loaded: {} ({}) prompt_chars={}",
+        logger.info(
+            "Persona loaded: %s (%s) prompt_chars=%d",
             persona.persona_id,
             persona.full_name or persona.code_name,
             len(persona.prompt),
         )
 
     placeholder = PlaceholderChatService(settings.chat_reply)
-    admin_settings = AdminSettings.from_env()
     runtime = InariRuntime(
         placeholder=placeholder,
         deepseek_settings=DeepSeekSettings.from_env(),
@@ -82,7 +87,7 @@ def build_application():
         graph_settings=GraphSettings.from_env(),
         tool_settings=ToolSettings.from_env(),
         mcp_settings=McpSettings.from_env(),
-        admin_settings=admin_settings,
+        admin_settings=AdminSettings.from_env(),
         memory_settings=MemorySettings.from_env(),
         chat_settings=ChatRuntimeSettings.from_env(),
         chat_system_prompt=chat_system_prompt,
@@ -90,38 +95,6 @@ def build_application():
         rewrite_prompt=load_prompt("query_rewrite.txt"),
         summary_prompt=load_prompt("summary_update.txt"),
         graph_prompt=load_prompt("graph_extract.txt"),
+        messenger=messenger,
     )
-    driver.on_startup(runtime.start)
-    driver.on_shutdown(runtime.stop)
-    interaction = InteractionSettings.from_env()
-    scheduler = ChatScheduler(
-        debounce_seconds=interaction.debounce_seconds,
-        cooldown_seconds=interaction.cooldown_seconds,
-        group_serialize=interaction.group_serialize,
-    )
-    driver.on_shutdown(scheduler.close)
-    chat_module = ChatModule(responder=runtime, scheduler=scheduler)
-    register_admin_routes(driver, lambda: runtime.admin_service, admin_settings)
-    register_onebot_handlers(
-        runtime,
-        settings,
-        memory_admin=runtime,
-        tool_admin=runtime,
-        chat_module=chat_module,
-        profile_provider=lambda: runtime.profile_service,
-    )
-
-    nonebot.logger.info(
-        "Inari bootstrap ready: OneBot v11 reverse WS endpoint /onebot/v11/ws"
-    )
-    return driver
-
-
-def run() -> None:
-    """run：实现组合根：唯一负责把端口实现接到驱动适配器上的位置对应逻辑。
-
-    Returns:
-        None。
-    """
-    build_application()
-    nonebot.run()
+    return InariApplication(settings=settings, runtime=runtime)

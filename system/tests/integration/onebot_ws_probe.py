@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-# Inari · 模拟 NapCat 的最小反向 WebSocket 集成探测
+# Inari · 模拟 SnowLuma 的最小反向 WebSocket 集成探测
 # 文件：system/tests/integration/onebot_ws_probe.py
 # 版本：随 Inari 仓库统一管理
 # 依赖：asyncio, json, os, time, websockets.asyncio.client
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
-"""模拟 NapCat 的最小反向 WebSocket 集成探测。
+"""模拟 SnowLuma 的最小 OneBot v11 反向 WebSocket 集成探测。
 
-运行环境需要已启动的 NoneBot（容器内 127.0.0.1:8080 或 Compose 网络地址），
-并注入 ONEBOT_ACCESS_TOKEN / M0_CHAT_REPLY。不会打印 Token。
+运行环境需要已启动 AstrBot（默认 ws://127.0.0.1:6199/ws），并注入
+ONEBOT_ACCESS_TOKEN。AstrBot 适配器可能先查询群成员/消息详情，本脚本会
+自动应答这些查询，只对发送消息动作做断言。不会打印 Token。
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import time
 
 from websockets.asyncio.client import connect
 
-URL = os.environ.get("ONEBOT_WS_URL", "ws://127.0.0.1:8080/onebot/v11/ws")
+URL = os.environ.get("ONEBOT_WS_URL", "ws://127.0.0.1:6199/ws")
 ACTION_TIMEOUT = float(os.environ.get("ONEBOT_WS_PROBE_TIMEOUT", "22"))
 TOKEN = os.environ["ONEBOT_ACCESS_TOKEN"]
 # 仅在显式设置时做精确断言；真实 LLM 模式下只要求有非空文本回复。
@@ -35,7 +36,7 @@ SEND_ACTIONS = {"send_msg", "send_private_msg", "send_group_msg"}
 # 1. 主要实现
 # ============================================================================
 def _text_of(params: dict) -> str:
-    """_text_of：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+    """_text_of：模拟 SnowLuma 的最小反向 WebSocket 集成探测的内部辅助操作。
 
     Args:
         params: 参数。（dict）
@@ -56,7 +57,7 @@ def _text_of(params: dict) -> str:
 
 
 async def _reply_to_action(ws, request: dict) -> tuple[str, dict]:
-    """_reply_to_action：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+    """_reply_to_action：模拟 SnowLuma 的最小反向 WebSocket 集成探测的内部辅助操作。
 
     Args:
         ws: 参数。
@@ -76,8 +77,22 @@ async def _reply_to_action(ws, request: dict) -> tuple[str, dict]:
             "sender": {"user_id": SELF_ID, "nickname": "Inari"},
             "message": [{"type": "text", "data": {"text": "bot earlier message"}}],
         }
-    else:
+    elif action in {"get_group_member_info", "get_stranger_info"}:
+        data = {
+            "user_id": params.get("user_id", USER_ID),
+            "nickname": "tester",
+            "card": "tester",
+            "sex": "unknown",
+            "age": 0,
+            "area": "",
+            "level": 1,
+            "role": "member",
+            "title": "",
+        }
+    elif action.startswith("send_"):
         data = {"message_id": 7777}
+    else:
+        data = {}
     await ws.send(
         json.dumps(
             {
@@ -92,7 +107,7 @@ async def _reply_to_action(ws, request: dict) -> tuple[str, dict]:
 
 
 async def _expect_action(ws, timeout: float | None = None) -> tuple[str, dict]:
-    """_expect_action：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+    """_expect_action：模拟 SnowLuma 的最小反向 WebSocket 集成探测的内部辅助操作。
 
     Args:
         ws: 参数。
@@ -110,11 +125,13 @@ async def _expect_action(ws, timeout: float | None = None) -> tuple[str, dict]:
         raw = await asyncio.wait_for(ws.recv(), remaining)
         message = json.loads(raw)
         if "action" in message:
-            return await _reply_to_action(ws, message)
+            action, params = await _reply_to_action(ws, message)
+            if action in SEND_ACTIONS:
+                return action, params
 
 
 def _private_event(message_id: int, text: str) -> dict:
-    """_private_event：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+    """_private_event：模拟 SnowLuma 的最小反向 WebSocket 集成探测的内部辅助操作。
 
     Args:
         message_id: 参数。（int）
@@ -139,7 +156,7 @@ def _private_event(message_id: int, text: str) -> dict:
 
 
 def _group_event(message_id: int, segments: list, raw: str) -> dict:
-    """_group_event：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+    """_group_event：模拟 SnowLuma 的最小反向 WebSocket 集成探测的内部辅助操作。
 
     Args:
         message_id: 参数。（int）
@@ -166,7 +183,7 @@ def _group_event(message_id: int, segments: list, raw: str) -> dict:
 
 
 def _assert_chat_reply(text: str) -> None:
-    """_assert_chat_reply：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+    """_assert_chat_reply：模拟 SnowLuma 的最小反向 WebSocket 集成探测的内部辅助操作。
 
     Args:
         text: 文本内容。（str）
@@ -180,7 +197,7 @@ def _assert_chat_reply(text: str) -> None:
 
 
 def _assert_send(action: str, params: dict, message_type: str) -> None:
-    """_assert_send：模拟 NapCat 的最小反向 WebSocket 集成探测的内部辅助操作。
+    """_assert_send：模拟 SnowLuma 的最小反向 WebSocket 集成探测的内部辅助操作。
 
     Args:
         action: 参数。（str）
@@ -200,7 +217,7 @@ def _assert_send(action: str, params: dict, message_type: str) -> None:
 
 
 async def main() -> None:
-    """main：实现模拟 NapCat 的最小反向 WebSocket 集成探测对应逻辑。
+    """main：实现模拟 SnowLuma 的最小反向 WebSocket 集成探测对应逻辑。
 
     Returns:
         None。

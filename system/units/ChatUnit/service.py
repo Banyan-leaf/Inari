@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 import logging
 import time
 from uuid import uuid4
@@ -18,6 +19,7 @@ from core.context.memory_builder import MemoryContextBuilder, estimate_tokens
 from core.context.pipeline import ContextPipeline
 from core.dialog.builder import DialogBuilder
 from core.dialog.style_guard import StyleGuard
+from core.utils.text import normalize_display_name
 from core.tool_calling.runner import run_tool_loop
 from ports.chat import ActorIdentity, ChatRequest
 from ports.embedding import EmbeddingProvider
@@ -159,6 +161,20 @@ class ChatService:
             estimated_tokens=bundle.estimated_tokens,
             graph_injected=bool(prepared.graph_block),
         )
+        tool_catalog = ""
+        if (
+            self._tool_settings.enabled
+            and self._tool_manager is not None
+            and self._tool_settings.two_level_enabled
+        ):
+            try:
+                tool_catalog = self._tool_manager.tool_catalog(
+                    scope=scope,
+                    is_admin=request.is_admin,
+                    user_id=request.user_id,
+                )
+            except Exception as exc:  # noqa: BLE001 - catalog failure falls back to normal tools
+                logger.warning("tool catalog build failed: %s", type(exc).__name__)
         messages = self._dialog.build(
             bundle.memory_block,
             bundle.recent_messages,
@@ -167,6 +183,9 @@ class ChatService:
             identity=identity,
             group_id=scope.id if scope.type == "group" else None,
             is_group=scope.type == "group",
+            tool_catalog=tool_catalog,
+            cross_scope_block=prepared.cross_scope_block,
+            identity_block=prepared.identity_block,
         )
         recent_user_texts = [
             message.content
@@ -425,6 +444,15 @@ class ChatService:
         Returns:
             tuple[StoredMessage | None, StoredMessage | None]。
         """
+        user_metadata: dict[str, Any] = {
+            "request_id": request_id,
+            "memory_ids": [str(memory_id) for memory_id in memory_ids],
+        }
+        identity = request.identity
+        if identity is not None:
+            display_name = normalize_display_name(identity.display_name)
+            if display_name:
+                user_metadata["display_name"] = display_name
         user_record = await self._safe_add_message(
             scope=scope,
             request=request,
@@ -432,10 +460,7 @@ class ChatService:
             content=request.text,
             source_msg_id=request.source_msg_id,
             token_count=estimate_tokens(request.text),
-            metadata={
-                "request_id": request_id,
-                "memory_ids": [str(memory_id) for memory_id in memory_ids],
-            },
+            metadata=user_metadata,
             reasoning_content=None,
         )
         assistant_record = await self._safe_add_message(
@@ -776,7 +801,11 @@ class ChatService:
                     scope=job.scope,
                     content=item.content,
                     kind=item.kind,
-                    subject_user_id=job.user_id,
+                    subject_user_id=(
+                        None
+                        if job.scope.type == "group" and item.shared
+                        else job.user_id
+                    ),
                     importance=item.importance,
                     confidence=item.confidence,
                     embedding=embedding,
@@ -785,6 +814,7 @@ class ChatService:
                     metadata={
                         "extracted": "llm",
                         "explicit": item.explicit,
+                        "shared": bool(item.shared),
                         "supersedes": [str(memory_id) for memory_id in item.supersedes],
                     },
                     reasoning_content=item.reasoning_content,

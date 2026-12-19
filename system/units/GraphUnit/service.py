@@ -386,6 +386,18 @@ class GraphService(GraphContextProvider):
             len(relations),
         )
 
+    async def rebuild_memory(self, scope: MemoryScope, memory_id: UUID) -> bool:
+        """内容修正后清除旧图关联、重新抽取该记忆并同步 Neo4j 投影。"""
+
+        if not self._settings.enabled:
+            return False
+        reset = await self._repository.reset_memory_graph(
+            scope, memory_id, max_attempts=self._settings.extract_max_attempts
+        )
+        if reset:
+            await self.run_pending(limit=5)
+        return bool(reset)
+
     async def retrieve_block(
         self,
         scope: MemoryScope,

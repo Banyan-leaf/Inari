@@ -1,11 +1,5 @@
-# M0/M1 核心链路：NoneBot2 + OneBot v11 + FastAPI/ASGI 驱动
-nonebot2[fastapi]==2.5.0
-nonebot-adapter-onebot==2.4.6
-# M1：PG 异步访问与中文关键词切分
+# Inari 核心依赖（运行在 AstrBot 镜像的 Python 3.12 环境中）
 asyncpg==0.32.0
 jieba==0.42.1
-httpx==0.29.0
-# M2：Neo4j 异步驱动
 neo4j==5.28.8
-# M3：工具参数 JSON Schema 校验
 jsonschema==4.26.0

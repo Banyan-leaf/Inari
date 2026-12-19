@@ -3,7 +3,8 @@
 .env.*
 docker/data
 docker/images
-docker/napcat
+docker/astrbot/data
+docker/snowluma
 docker/shared
 logs
 docs

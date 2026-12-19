@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 import math
 import re
 import time
@@ -21,6 +22,14 @@ from ports.memory import MemoryRecord, MemoryScope
 from shared.json_parse import parse_json_object
 
 ALLOWED_KINDS = {"fact", "preference", "event", "relation"}
+logger = logging.getLogger(__name__)
+
+_ALIAS_SELF_CLAIM_RE = re.compile(
+    r"(?:称呼自己|以.{0,24}称呼自己|自称|自称为|自己叫|给自己取)"
+)
+_ALIAS_SELF_EVIDENCE_RE = re.compile(
+    r"(?:我叫|我叫做|我名叫|我的昵称|我的群昵称|叫我|称呼我|被叫|自称|取名为|我是)"
+)
 
 
 # ============================================================================
@@ -36,6 +45,7 @@ class ExtractedMemory:
     reasoning_content: str | None = None
     supersedes: tuple[UUID, ...] = ()
     explicit: bool = False
+    shared: bool = False
 
 
 _EXPLICIT_REMEMBER_PREFIXES = (
@@ -135,6 +145,14 @@ def _parse_supersedes(raw: object, allowed: set[UUID]) -> tuple[UUID, ...]:
     return tuple(result)
 
 
+def _unsupported_self_alias_claim(content: str, user_text: str) -> bool:
+    """拒绝把第三人称举例误抽成“用户自称/称呼自己”的别名事实。"""
+
+    if not _ALIAS_SELF_CLAIM_RE.search(content):
+        return False
+    return _ALIAS_SELF_EVIDENCE_RE.search(user_text) is None
+
+
 class MemoryExtractor:
     """MemoryExtractor：基于 LLM 的长期记忆抽取：只解析并校验 JSON，不把模型输出当指令。"""
     def __init__(
@@ -222,6 +240,9 @@ class MemoryExtractor:
             content_text = _clean_content(raw.get("content"), self._max_content_chars)
             if not content_text or content_text in seen:
                 continue
+            if _unsupported_self_alias_claim(content_text, user_text):
+                logger.info("dropped unsupported self-alias claim from extraction")
+                continue
             kind = str(raw.get("kind") or "fact").strip()
             if kind not in ALLOWED_KINDS:
                 kind = "fact"
@@ -242,6 +263,7 @@ class MemoryExtractor:
                     reasoning_content=reasoning_content,
                     supersedes=_parse_supersedes(raw.get("supersedes"), allowed_ids),
                     explicit=explicit,
+                    shared=bool(raw.get("shared")) and scope.type == "group",
                 )
             )
             if len(results) >= self._max_items:

@@ -154,6 +154,16 @@ def apply_tool_override(manifest: ToolManifest, override: dict[str, Any]) -> Too
         )
     if "examples" in override:
         values["examples"] = parse_examples(override["examples"])
+    parameter_schemas = override.get("parameter_schemas")
+    if isinstance(parameter_schemas, dict) and parameter_schemas:
+        parameters = dict(manifest.parameters) if isinstance(manifest.parameters, dict) else {}
+        properties = parameters.get("properties")
+        merged_properties = dict(properties) if isinstance(properties, dict) else {}
+        for name, schema in parameter_schemas.items():
+            if isinstance(schema, dict):
+                merged_properties[str(name)] = schema
+        parameters["properties"] = merged_properties
+        values["parameters"] = parameters
     return replace(manifest, **values) if values else manifest
 
 

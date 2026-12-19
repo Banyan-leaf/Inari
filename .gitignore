@@ -18,10 +18,10 @@ docker/data/neo4j/logs/*
 docker/data/neo4j/backups/*
 !docker/data/neo4j/backups/.gitkeep
 docker/images/
-docker/napcat/config/*
-!docker/napcat/config/.gitkeep
-docker/napcat/qq/*
-!docker/napcat/qq/.gitkeep
+docker/astrbot/data/
+docker/snowluma/data/
+docker/snowluma/config/
+docker/snowluma/local/
 docker/shared/*
 !docker/shared/.gitkeep
 logs/*

@@ -2,8 +2,8 @@
 # Inari · M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）
 # 文件：system/adapters/driving/http/admin.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：hmac, json, logging, nonebot.drivers, pathlib, ports.admin, shared.admin_settings, typing
-# 联动：被 composition.bootstrap 导入
+# 依赖：hmac, json, logging, pathlib, quart, ports.admin, shared.admin_settings, typing
+# 联动：被 AstrBot 插件导入
 # 层级：Adapter — Driving / http
 """M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）。"""
 
@@ -15,14 +15,7 @@ import logging
 from pathlib import Path
 from typing import Any, Callable
 
-from nonebot.drivers import (
-    ASGIMixin,
-    Driver,
-    HTTPServerSetup,
-    Request,
-    Response,
-    URL,
-)
+from quart import Quart, Response, request as quart_request
 
 from ports.admin import AdminService
 from shared.admin_settings import AdminSettings
@@ -66,8 +59,8 @@ def _json(payload: Any, status_code: int = 200) -> Response:
         Response。
     """
     return Response(
-        status_code,
-        content=json.dumps(payload, ensure_ascii=False),
+        json.dumps(payload, ensure_ascii=False),
+        status=status_code,
         headers={
             "content-type": "application/json; charset=utf-8",
             "cache-control": "no-store",
@@ -100,7 +93,7 @@ def _error(status_code: int, message: str) -> Response:
     return _json({"ok": False, "error": message}, status_code)
 
 
-def _authorized(request: Request, settings: AdminSettings) -> tuple[bool, int, str | None]:
+def _authorized(request: Any, settings: AdminSettings) -> tuple[bool, int, str | None]:
     """_authorized：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
 
     Args:
@@ -121,7 +114,7 @@ def _authorized(request: Request, settings: AdminSettings) -> tuple[bool, int, s
     return True, 200, None
 
 
-def _body(request: Request) -> dict[str, Any]:
+def _body(request: Any) -> dict[str, Any]:
     """_body：M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）的内部辅助操作。
 
     Args:
@@ -169,23 +162,49 @@ def _limit(value: str | None, default: int, minimum: int, maximum: int) -> int:
     return max(minimum, min(maximum, parsed))
 
 
+class _CompatQuery:
+    """把 Quart 的 MultiDict 适配成既有 URL.query 访问方式的最小接口。"""
+
+    def __init__(self, args: Any) -> None:
+        self._args = args
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._args.get(key, default)
+
+    def getlist(self, key: str) -> list[str]:
+        return list(self._args.getlist(key))
+
+
+class _CompatRequest:
+    """既有 Admin handler 只依赖 headers / json / content / url.query。"""
+
+    def __init__(self, headers: Any, body: bytes, args: Any) -> None:
+        self.headers = headers
+        self._content = body
+        try:
+            parsed = json.loads(body.decode("utf-8")) if body else None
+        except (ValueError, UnicodeDecodeError):
+            parsed = None
+        self.json = parsed
+        self.content = body
+        self.url = type("_CompatURL", (), {"query": _CompatQuery(args)})()
+
+
 def register_admin_routes(
-    driver: Driver,
+    app: Quart,
     admin_provider: Callable[[], AdminService | None],
     settings: AdminSettings,
 ) -> None:
     """register_admin_routes：实现M4 管理台与 Admin API（Bearer Token，仅内部网络暴露）对应逻辑。
 
     Args:
-        driver: 参数。（Driver）
+        app: Quart 应用。
         admin_provider: 参数。（Callable[[], AdminService | None]）
         settings: 配置对象。（AdminSettings）
 
     Returns:
         None。
     """
-    if not isinstance(driver, ASGIMixin):
-        raise RuntimeError("Inari M4 Admin API requires an ASGI driver")
     if not settings.enabled:
         logger.info("M4 admin console/API disabled by ADMIN_UI_ENABLED=false")
         return
@@ -194,25 +213,23 @@ def register_admin_routes(
     console_dir = Path(settings.console_dir)
 
     def register(path: str, method: str, name: str, handler) -> None:
-        driver.setup_http_server(
-            HTTPServerSetup(
-                path=URL(path),
-                method=method,
-                name=name,
-                handle_func=handler,
-            )
-        )
+        async def view(**_path_params: str) -> Response:
+            raw_body = await quart_request.get_data()
+            compat = _CompatRequest(quart_request.headers, raw_body, quart_request.args)
+            return await handler(compat)
+
+        app.add_url_rule(path, endpoint=name, view_func=view, methods=[method])
 
     def serve_file(filename: str, content_type: str):
-        async def handler(_: Request) -> Response:
+        async def handler(_: Any) -> Response:
             target = console_dir / filename
             try:
                 content = target.read_text(encoding="utf-8")
             except OSError:
                 return _error(404, "console asset not found")
             return Response(
-                200,
-                content=content,
+                content,
+                status=200,
                 headers={
                     "content-type": f"{content_type}; charset=utf-8",
                     "cache-control": "no-store",
@@ -227,13 +244,13 @@ def register_admin_routes(
     register("/admin/app.js", "GET", "inari-admin-app", serve_file("app.js", "application/javascript"))
     register("/admin/styles.css", "GET", "inari-admin-css", serve_file("styles.css", "text/css"))
 
-    def auth_or_response(request: Request) -> Response | None:
+    def auth_or_response(request: Any) -> Response | None:
         allowed, status, message = _authorized(request, settings)
         if allowed:
             return None
         return _error(status, message or "unauthorized")
 
-    async def api_overview(request: Request) -> Response:
+    async def api_overview(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -242,7 +259,7 @@ def register_admin_routes(
             logger.exception("admin overview failed")
             return _error(503, "overview unavailable")
 
-    async def api_memories(request: Request) -> Response:
+    async def api_memories(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -262,7 +279,7 @@ def register_admin_routes(
             logger.exception("admin memories failed")
             return _error(503, "memories unavailable")
 
-    async def api_jobs(request: Request) -> Response:
+    async def api_jobs(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -273,7 +290,7 @@ def register_admin_routes(
             logger.exception("admin jobs failed")
             return _error(503, "jobs unavailable")
 
-    async def api_approvals(request: Request) -> Response:
+    async def api_approvals(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -289,7 +306,7 @@ def register_admin_routes(
             logger.exception("admin approvals failed")
             return _error(503, "approvals unavailable")
 
-    async def api_tool_audit(request: Request) -> Response:
+    async def api_tool_audit(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -300,7 +317,7 @@ def register_admin_routes(
             logger.exception("admin tool audit failed")
             return _error(503, "tool audit unavailable")
 
-    async def api_usage(request: Request) -> Response:
+    async def api_usage(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -311,7 +328,7 @@ def register_admin_routes(
             logger.exception("admin usage failed")
             return _error(503, "usage unavailable")
 
-    async def api_tools(request: Request) -> Response:
+    async def api_tools(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -320,7 +337,7 @@ def register_admin_routes(
             logger.exception("admin tools failed")
             return _error(503, "tools unavailable")
 
-    async def api_evaluation(request: Request) -> Response:
+    async def api_evaluation(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -329,7 +346,7 @@ def register_admin_routes(
             logger.exception("admin evaluation failed")
             return _error(503, "evaluation unavailable")
 
-    async def api_config(request: Request) -> Response:
+    async def api_config(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -338,7 +355,7 @@ def register_admin_routes(
             logger.exception("admin config failed")
             return _error(503, "config unavailable")
 
-    async def api_config_versions(request: Request) -> Response:
+    async def api_config_versions(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -349,7 +366,7 @@ def register_admin_routes(
             logger.exception("admin config versions failed")
             return _error(503, "config versions unavailable")
 
-    async def api_config_diff(request: Request) -> Response:
+    async def api_config_diff(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -363,7 +380,7 @@ def register_admin_routes(
             logger.exception("admin config diff failed")
             return _error(503, "config diff unavailable")
 
-    async def api_config_rollback(request: Request) -> Response:
+    async def api_config_rollback(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -380,7 +397,7 @@ def register_admin_routes(
             logger.exception("admin config rollback failed")
             return _error(503, "config rollback unavailable")
 
-    async def api_config_snapshot(request: Request) -> Response:
+    async def api_config_snapshot(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -389,7 +406,7 @@ def register_admin_routes(
             logger.exception("admin config snapshot failed")
             return _error(503, "config snapshot unavailable")
 
-    async def api_admin_audit(request: Request) -> Response:
+    async def api_admin_audit(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -400,7 +417,7 @@ def register_admin_routes(
             logger.exception("admin admin-audit failed")
             return _error(503, "admin audit unavailable")
 
-    async def api_graph_pending(request: Request) -> Response:
+    async def api_graph_pending(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -415,7 +432,7 @@ def register_admin_routes(
             logger.exception("admin graph pending failed")
             return _error(503, "graph pending unavailable")
 
-    async def api_graph_review(request: Request) -> Response:
+    async def api_graph_review(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -435,7 +452,7 @@ def register_admin_routes(
             logger.exception("admin graph review failed")
             return _error(503, "graph review unavailable")
 
-    async def api_tool_policies(request: Request) -> Response:
+    async def api_tool_policies(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -444,7 +461,7 @@ def register_admin_routes(
             logger.exception("admin tool policies failed")
             return _error(503, "tool policies unavailable")
 
-    async def api_tool_policy_save(request: Request) -> Response:
+    async def api_tool_policy_save(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -456,7 +473,7 @@ def register_admin_routes(
             logger.exception("admin tool policy save failed")
             return _error(503, "tool policy save unavailable")
 
-    async def api_tool_policy_delete(request: Request) -> Response:
+    async def api_tool_policy_delete(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -480,7 +497,7 @@ def register_admin_routes(
             logger.exception("admin tool policy delete failed")
             return _error(503, "tool policy delete unavailable")
 
-    async def api_mcp_servers(request: Request) -> Response:
+    async def api_mcp_servers(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -489,7 +506,7 @@ def register_admin_routes(
             logger.exception("admin mcp servers failed")
             return _error(503, "mcp servers unavailable")
 
-    async def api_mcp_save(request: Request) -> Response:
+    async def api_mcp_save(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -501,7 +518,7 @@ def register_admin_routes(
             logger.exception("admin mcp save failed")
             return _error(503, "mcp save unavailable")
 
-    async def api_mcp_delete(request: Request) -> Response:
+    async def api_mcp_delete(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -516,7 +533,7 @@ def register_admin_routes(
             logger.exception("admin mcp delete failed")
             return _error(503, "mcp delete unavailable")
 
-    async def api_mcp_toggle(request: Request) -> Response:
+    async def api_mcp_toggle(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -536,7 +553,7 @@ def register_admin_routes(
             logger.exception("admin mcp toggle failed")
             return _error(503, "mcp toggle unavailable")
 
-    async def api_mcp_refresh(request: Request) -> Response:
+    async def api_mcp_refresh(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -545,7 +562,87 @@ def register_admin_routes(
             logger.exception("admin mcp refresh failed")
             return _error(503, "mcp refresh unavailable")
 
-    async def api_memory_reindex(request: Request) -> Response:
+    async def api_memory_update(request: Any) -> Response:
+        if (denied := auth_or_response(request)) is not None:
+            return denied
+        try:
+            payload = _body(request)
+            scope = str(payload.get("scope") or "").strip()
+            memory_id = str(payload.get("memory_id") or "").strip()
+            content = str(payload.get("content") or "").strip()
+            if not scope or not memory_id or not content:
+                raise ValueError("scope, memory_id and content are required")
+            return _ok(
+                await runtime.admin_update_memory(
+                    scope=scope,
+                    memory_id=memory_id,
+                    content=content,
+                    actor="web-admin",
+                )
+            )
+        except (ValueError, TypeError) as exc:
+            return _error(400, str(exc))
+        except Exception:
+            logger.exception("admin memory update failed")
+            return _error(503, "memory update unavailable")
+
+    async def api_aliases(request: Any) -> Response:
+        if (denied := auth_or_response(request)) is not None:
+            return denied
+        try:
+            query = request.url.query
+            return _ok(
+                await runtime.admin_user_aliases(
+                    subject_user_id=(query.get("subject_user_id") or "").strip() or None,
+                    q=(query.get("q") or "").strip() or None,
+                    limit=_limit(query.get("limit"), 100, 1, 500),
+                )
+            )
+        except Exception:
+            logger.exception("admin aliases failed")
+            return _error(503, "aliases unavailable")
+
+    async def api_alias_save(request: Any) -> Response:
+        if (denied := auth_or_response(request)) is not None:
+            return denied
+        try:
+            payload = _body(request)
+            alias = str(payload.get("alias") or "").strip()
+            subject = str(payload.get("subject_user_id") or "").strip()
+            if not alias or not subject:
+                raise ValueError("alias and subject_user_id are required")
+            return _ok(
+                await runtime.admin_save_alias(
+                    alias=alias, subject_user_id=subject, actor="web-admin"
+                )
+            )
+        except (ValueError, TypeError) as exc:
+            return _error(400, str(exc))
+        except Exception:
+            logger.exception("admin alias save failed")
+            return _error(503, "alias save unavailable")
+
+    async def api_alias_delete(request: Any) -> Response:
+        if (denied := auth_or_response(request)) is not None:
+            return denied
+        try:
+            payload = _body(request)
+            alias = str(payload.get("alias") or "").strip()
+            subject = str(payload.get("subject_user_id") or "").strip()
+            if not alias or not subject:
+                raise ValueError("alias and subject_user_id are required")
+            return _ok(
+                await runtime.admin_delete_alias(
+                    alias=alias, subject_user_id=subject, actor="web-admin"
+                )
+            )
+        except (ValueError, TypeError) as exc:
+            return _error(400, str(exc))
+        except Exception:
+            logger.exception("admin alias delete failed")
+            return _error(503, "alias delete unavailable")
+
+    async def api_memory_reindex(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -569,7 +666,7 @@ def register_admin_routes(
             logger.exception("admin memory reindex failed")
             return _error(503, "memory reindex unavailable")
 
-    async def api_memory_deactivate(request: Request) -> Response:
+    async def api_memory_deactivate(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -589,7 +686,7 @@ def register_admin_routes(
             logger.exception("admin memory deactivate failed")
             return _error(503, "memory deactivate unavailable")
 
-    async def api_tool_toggle(request: Request) -> Response:
+    async def api_tool_toggle(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -611,7 +708,7 @@ def register_admin_routes(
             logger.exception("admin tool toggle failed")
             return _error(503, "tool toggle unavailable")
 
-    async def api_approve(request: Request) -> Response:
+    async def api_approve(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -633,7 +730,7 @@ def register_admin_routes(
             logger.exception("admin approve tool failed")
             return _error(503, "approve unavailable")
 
-    async def api_deny(request: Request) -> Response:
+    async def api_deny(request: Any) -> Response:
         if (denied := auth_or_response(request)) is not None:
             return denied
         try:
@@ -672,8 +769,12 @@ def register_admin_routes(
     register("/admin/api/mcp/servers/delete", "POST", "inari-admin-api-mcp-delete", api_mcp_delete)
     register("/admin/api/mcp/servers/toggle", "POST", "inari-admin-api-mcp-toggle", api_mcp_toggle)
     register("/admin/api/mcp/refresh", "POST", "inari-admin-api-mcp-refresh", api_mcp_refresh)
+    register("/admin/api/memories/update", "POST", "inari-admin-api-memory-update", api_memory_update)
     register("/admin/api/memories/deactivate", "POST", "inari-admin-api-memory-deactivate", api_memory_deactivate)
     register("/admin/api/memories/reindex", "POST", "inari-admin-api-memory-reindex", api_memory_reindex)
+    register("/admin/api/aliases", "GET", "inari-admin-api-aliases", api_aliases)
+    register("/admin/api/aliases", "POST", "inari-admin-api-alias-save", api_alias_save)
+    register("/admin/api/aliases/delete", "POST", "inari-admin-api-alias-delete", api_alias_delete)
     register("/admin/api/tools/toggle", "POST", "inari-admin-api-tool-toggle", api_tool_toggle)
     register("/admin/api/tool-approvals/approve", "POST", "inari-admin-api-approve", api_approve)
     register("/admin/api/tool-approvals/deny", "POST", "inari-admin-api-deny", api_deny)

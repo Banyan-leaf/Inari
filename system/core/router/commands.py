@@ -11,7 +11,7 @@ from __future__ import annotations
 
 FORGET_PHRASES = frozenset({"忘掉我", "忘记我"})
 CHECKED_COMMANDS = frozenset(
-    {"ping", "help", "whoami", "memory", "forget", "forget-all", "approve", "approvals", "deny"}
+    {"ping", "help", "whoami", "memory", "remember", "forget", "forget-all", "correct", "approve", "approvals", "deny"}
 )
 
 

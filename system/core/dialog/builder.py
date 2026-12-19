@@ -37,6 +37,9 @@ class DialogBuilder:
         identity: ActorIdentity | None = None,
         group_id: str | None = None,
         is_group: bool = False,
+        tool_catalog: str = "",
+        cross_scope_block: str = "",
+        identity_block: str = "",
     ) -> list[LlmMessage]:
         """build：实现LLM 对话消息构建；与具体聊天协议无关对应逻辑。
 
@@ -48,6 +51,7 @@ class DialogBuilder:
             identity: 参数。（ActorIdentity | None）
             group_id: 参数。（str | None）
             is_group: 参数。（bool）
+            tool_catalog: 一级大工具目录文本（可为空）。
 
         Returns:
             list[LlmMessage]。
@@ -55,6 +59,14 @@ class DialogBuilder:
         system_content = f"{self._system_prompt}\n\n{memory_block}"
         if graph_block:
             system_content = f"{system_content}\n\n{graph_block}"
+        if cross_scope_block.strip():
+            system_content = f"{system_content}\n\n{cross_scope_block.strip()}"
+        if identity_block.strip():
+            system_content = f"{system_content}\n\n{identity_block.strip()}"
+        if tool_catalog.strip():
+            system_content = (
+                f"{system_content}\n\n<tool_catalog>\n{tool_catalog.strip()}\n</tool_catalog>"
+            )
         display_name = ""
         if identity is not None:
             display_name = clean_display_name(
@@ -78,7 +90,12 @@ class DialogBuilder:
                 continue
             content = message.content
             if is_group and message.role == "user":
-                content = f"[QQ:{html.escape(str(message.user_id), quote=True)}] {content}"
+                raw_name = message.metadata.get("display_name") if isinstance(message.metadata, dict) else None
+                speaker = clean_display_name(raw_name) if isinstance(raw_name, str) and raw_name.strip() else ""
+                label = f"QQ:{html.escape(str(message.user_id), quote=True)}"
+                if speaker:
+                    label = f"{label} | {speaker}"
+                content = f"[{label}] {content}"
             messages.append(LlmMessage(role=message.role, content=content))
         current_content = current_text
         if identity is not None and is_group:

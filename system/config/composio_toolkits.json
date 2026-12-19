@@ -1,0 +1,320 @@
+[
+  {
+    "slug": "alltrails_mcp",
+    "name": "AllTrails MCP",
+    "description": "Find hiking, biking, and running trails with reviews, photos, and route details from AllTrails.",
+    "tools_count": 5.0
+  },
+  {
+    "slug": "astro_docs_mcp",
+    "name": "Astro Docs MCP",
+    "description": "Search the latest official Astro framework documentation and current best practices through the Astro Docs MCP server.",
+    "tools_count": 1.0
+  },
+  {
+    "slug": "aws_marketplace_mcp",
+    "name": "AWS Marketplace MCP",
+    "description": "Discover, evaluate, and procure cloud solutions across AWS Marketplace's 30K+ software, data, and service listings.",
+    "tools_count": 6.0
+  },
+  {
+    "slug": "bench",
+    "name": "Bench",
+    "description": "Benchmarking tool",
+    "tools_count": 1.0
+  },
+  {
+    "slug": "brave_search",
+    "name": "Brave Search",
+    "description": "Access Brave's independent search index, grounded AI answers, suggestions, spellcheck, and related search products through one API.",
+    "tools_count": 16.0
+  },
+  {
+    "slug": "clarity_ai_mcp",
+    "name": "Clarity AI MCP",
+    "description": "Simulate SFDR 2.0 fund classifications from name, ISIN, or CUSIP using Clarity AI's disclosure data and modeling.",
+    "tools_count": 6.0
+  },
+  {
+    "slug": "cloudflare_docs_mcp",
+    "name": "Cloudflare Docs MCP",
+    "description": "Search Cloudflare product documentation and retrieve guidance for migrating Pages projects to Workers.",
+    "tools_count": 2.0
+  },
+  {
+    "slug": "context7_mcp",
+    "name": "Context7 MCP",
+    "description": "Context7 MCP pulls up-to-date, version-specific documentation and code examples straight from the source — and places them directly into your prompt",
+    "tools_count": 2.0
+  },
+  {
+    "slug": "currencyapi",
+    "name": "Currencyapi",
+    "description": "Currencyapi provides current, historical, and official exchange rates plus currency and country metadata.",
+    "tools_count": 15.0
+  },
+  {
+    "slug": "cve_now_mcp",
+    "name": "cve.now MCP",
+    "description": "cve.now by Sazabi provides a free public vulnerability feed, CVE/GHSA/OSV lookups, and exact package-version checks against its indexed catalog. No authentication required. No matches do not guarantee safety; model-written summaries are lab",
+    "tools_count": 3.0
+  },
+  {
+    "slug": "deepwiki_mcp",
+    "name": "DeepWiki MCP",
+    "description": "Free AI-powered access to public GitHub repository documentation and codebase analysis via DeepWiki. No authentication required.",
+    "tools_count": 3.0
+  },
+  {
+    "slug": "defillama",
+    "name": "DefiLlama",
+    "description": "DefiLlama provides public DeFi data for protocols, chains, token prices, stablecoins, yields, volumes, fees, and open interest.",
+    "tools_count": 19.0
+  },
+  {
+    "slug": "dice_mcp",
+    "name": "Dice MCP",
+    "description": "Search Dice's tech-job database with conversational filters for role, company, location, and employment type.",
+    "tools_count": 3.0
+  },
+  {
+    "slug": "dictionary_api",
+    "name": "Dictionary Api",
+    "description": "The Merriam-Webster Dictionary API provides developers with access to comprehensive dictionary and thesaurus content, including definitions, etymologies, audio pronunciations, synonyms, and antonyms.",
+    "tools_count": 1.0
+  },
+  {
+    "slug": "entelligence",
+    "name": "Entelligence",
+    "description": "Entelligence leverages artificial intelligence to provide insights, recommendations, and predictive analytics for businesses seeking data-driven decision-making capabilities",
+    "tools_count": 2.0
+  },
+  {
+    "slug": "exa",
+    "name": "Exa",
+    "description": "Exa focuses on data extraction and search, helping teams gather, analyze, and visualize information from websites, APIs, or internal databases",
+    "tools_count": 64.0
+  },
+  {
+    "slug": "excalidraw_mcp",
+    "name": "Excalidraw MCP",
+    "description": "Create hand-drawn style diagrams in Excalidraw with viewport camera control and fullscreen editing.",
+    "tools_count": 5.0
+  },
+  {
+    "slug": "firecrawl",
+    "name": "Firecrawl",
+    "description": "Firecrawl automates web crawling and data extraction, enabling organizations to gather content, index sites, and gain insights from online sources at scale",
+    "tools_count": 240.0
+  },
+  {
+    "slug": "giphy",
+    "name": "Giphy",
+    "description": "GIPHY is the first and largest GIF search engine, offering an extensive library of GIFs and Stickers for integration into applications.",
+    "tools_count": 23.0
+  },
+  {
+    "slug": "gleif",
+    "name": "GLEIF API",
+    "description": "GLEIF provides free public access to Legal Entity Identifier records, ownership relationships, identifier mappings, and related reference data.",
+    "tools_count": 20.0
+  },
+  {
+    "slug": "godaddy_mcp",
+    "name": "GoDaddy MCP",
+    "description": "Search available domains and get AI-powered suggestions based on keywords or business ideas.",
+    "tools_count": 2.0
+  },
+  {
+    "slug": "google_maps",
+    "name": "Google Maps",
+    "description": "Integrate Google Maps to access location data, geocoding, directions, and mapping services in your application.",
+    "tools_count": 24.0
+  },
+  {
+    "slug": "granted_mcp",
+    "name": "Granted MCP",
+    "description": "Discover grant opportunities across funders, with eligibility and deadline details.",
+    "tools_count": 5.0
+  },
+  {
+    "slug": "hackernews",
+    "name": "Hacker News",
+    "description": "Hacker News is a tech-focused news aggregator by Y Combinator, featuring user-submitted stories and discussions on startups, programming, and emerging trends",
+    "tools_count": 14.0
+  },
+  {
+    "slug": "inspo_mcp",
+    "name": "Inspo MCP",
+    "description": "Inspo MCP provides read-only design-reference search across captured production websites, components, color palettes, typography, and page structure for coding agents.",
+    "tools_count": 15.0
+  },
+  {
+    "slug": "ixigo_mcp",
+    "name": "ixigo MCP",
+    "description": "Search live flights and hotels, track flight status, explore airport cab options, and create ixigo booking links.",
+    "tools_count": 7.0
+  },
+  {
+    "slug": "malwarebytes_mcp",
+    "name": "Malwarebytes MCP",
+    "description": "Verify links, emails, phone numbers, and domains against Malwarebytes threat intelligence.",
+    "tools_count": 6.0
+  },
+  {
+    "slug": "mermaid_chart_mcp",
+    "name": "Mermaid Chart MCP",
+    "description": "Validates Mermaid syntax, renders diagrams as high-quality SVG, and displays them in an interactive UI for preview, zoom, and real-time iteration.",
+    "tools_count": 1.0
+  },
+  {
+    "slug": "microsoft_learn_mcp",
+    "name": "Microsoft Learn MCP",
+    "description": "Search and fetch official Microsoft Learn documentation and code samples for Microsoft and Azure products through the public Microsoft Learn MCP server.",
+    "tools_count": 3.0
+  },
+  {
+    "slug": "mospi_mcp",
+    "name": "MoSPI MCP",
+    "description": "India's official statistics from the Ministry of Statistics and Programme Implementation, queryable via natural language.",
+    "tools_count": 4.0
+  },
+  {
+    "slug": "narwhal_api",
+    "name": "Narwhal API",
+    "description": "Financial and economic data APIs for global and localized markets, including economics, equities, FX, commodities, crypto, calendars, filings, predictions, and webhooks.",
+    "tools_count": 143.0
+  },
+  {
+    "slug": "news_api",
+    "name": "NewsAPI",
+    "description": "News API is a simple HTTP REST API for searching and retrieving live articles from all over the web.",
+    "tools_count": 4.0
+  },
+  {
+    "slug": "nse_mcp",
+    "name": "NSE MCP",
+    "description": "Official National Stock Exchange of India MCP for end-of-day capital-market bhavcopy data: quotes, history, index snapshots, market breadth, movers, corporate actions and 52-week highs/lows.",
+    "tools_count": 21.0
+  },
+  {
+    "slug": "openalex",
+    "name": "OpenAlex",
+    "description": "OpenAlex is an open catalog of scholarly works, authors, institutions, sources, topics, and related research metadata.",
+    "tools_count": 16.0
+  },
+  {
+    "slug": "openweather_api",
+    "name": "OpenWeather API",
+    "description": "Provides access to current weather data, forecasts, and historical weather data for any location worldwide.",
+    "tools_count": 21.0
+  },
+  {
+    "slug": "osv",
+    "name": "OSV",
+    "description": "OSV provides an open vulnerability database and API for querying vulnerabilities by package, version, commit, or vulnerability identifier.",
+    "tools_count": 5.0
+  },
+  {
+    "slug": "pophive_mcp",
+    "name": "PopHIVE MCP",
+    "description": "Yale's harmonized US public health surveillance data, covering disease, vaccination, and health outcome trends.",
+    "tools_count": 7.0
+  },
+  {
+    "slug": "resortlife_travel_mcp",
+    "name": "Resortlife Travel MCP",
+    "description": "Explore Maldives resorts, villas, dining, activities, dive sites, surf breaks, virtual tours, and airport flights with Resortlife Travel.",
+    "tools_count": 21.0
+  },
+  {
+    "slug": "screenshotone",
+    "name": "ScreenshotOne",
+    "description": "ScreenshotOne is a screenshot API for developers, enabling the rendering of website screenshots through simple API calls without managing browser clusters.",
+    "tools_count": 5.0
+  },
+  {
+    "slug": "seat_geek",
+    "name": "Seat Geek",
+    "description": "SeatGeek Platform API provides access to events, venues, and performers data for concerts, sports, theater, and other live entertainment",
+    "tools_count": 10.0
+  },
+  {
+    "slug": "sec",
+    "name": "SEC EDGAR",
+    "description": "Access public SEC EDGAR company submissions, XBRL facts, filing archives, and filing indexes with the caller identity required by the SEC fair-access policy.",
+    "tools_count": 9.0
+  },
+  {
+    "slug": "slidesgpt_mcp",
+    "name": "SlidesGPT MCP",
+    "description": "Generate presentations and slide decks from a prompt and export them to PowerPoint.",
+    "tools_count": 2.0
+  },
+  {
+    "slug": "taskrabbit_mcp",
+    "name": "Taskrabbit MCP",
+    "description": "Find and book local Taskrabbit services for home repair, moving, cleaning, and handyman tasks.",
+    "tools_count": 3.0
+  },
+  {
+    "slug": "tavily",
+    "name": "Tavily",
+    "description": "Tavily offers search and data retrieval solutions, helping teams quickly locate and filter relevant information from documents, databases, or web sources",
+    "tools_count": 5.0
+  },
+  {
+    "slug": "toolfound_mcp",
+    "name": "Toolfound MCP",
+    "description": "Search and compare software tools, prepare product launches, submit products, verify ownership, and track launches on Toolfound.",
+    "tools_count": 32.0
+  },
+  {
+    "slug": "trivago_mcp",
+    "name": "Trivago MCP",
+    "description": "Compare hotel prices across booking sites and find accommodation deals with Trivago.",
+    "tools_count": 3.0
+  },
+  {
+    "slug": "valyu",
+    "name": "Valyu",
+    "description": "Valyu provides one API for searching specialist, proprietary, and web sources and running multi-step research with cited, structured outputs.",
+    "tools_count": 32.0
+  },
+  {
+    "slug": "viator_mcp",
+    "name": "Viator MCP",
+    "description": "Search and book tours, activities, and travel experiences around the world with Viator.",
+    "tools_count": 2.0
+  },
+  {
+    "slug": "wolfram_alpha_api",
+    "name": "Wolfram|Alpha API",
+    "description": "Integrate computational knowledge into applications via Wolfram|Alpha's APIs.",
+    "tools_count": 11.0
+  },
+  {
+    "slug": "world_news_api",
+    "name": "World News API",
+    "description": "The World News API gives you access to thousands of news sources in over 50 languages from over 150 countries.",
+    "tools_count": 8.0
+  },
+  {
+    "slug": "youtube_transcript",
+    "name": "YouTube Transcript",
+    "description": "Retrieve and store captions for one video or a bounded batch, read job and batch status, access stored transcripts and languages, and resolve playlist or channel video metadata through the YouTube Transcript REST API.",
+    "tools_count": 9.0
+  },
+  {
+    "slug": "zillow_mcp",
+    "name": "Zillow MCP",
+    "description": "Search Zillow homes for sale and rent, view property details, Zestimates and affordability, and explore neighborhoods and schools.",
+    "tools_count": 9.0
+  },
+  {
+    "slug": "ziprecruiter_mcp",
+    "name": "ZipRecruiter MCP",
+    "description": "Search job listings across ZipRecruiter's marketplace by role, location, and salary.",
+    "tools_count": 1.0
+  }
+]

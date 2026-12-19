@@ -115,15 +115,15 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
                     )
         self.assertEqual(violations, [], "core must stay protocol-independent:\n" + "\n".join(violations))
 
-    def test_onebot_handler_is_protocol_adapter(self) -> None:
-        """测试用例：test_onebot_handler_is_protocol_adapter。"""
+    def test_message_dispatcher_is_protocol_adapter(self) -> None:
+        """测试用例：消息分发只依赖协议无关路由器。"""
         source = (
-            SYSTEM_ROOT / "adapters/driving/onebot/handlers.py"
+            SYSTEM_ROOT / "adapters/driving/message_dispatcher.py"
         ).read_text(encoding="utf-8")
-        self.assertNotIn("on_command", source)
-        self.assertNotIn("CommandArg", source)
+        self.assertNotIn("nonebot", source)
+        self.assertNotIn("astrbot", source)
         self.assertIn("core.router", source)
-        self.assertIn("router.route", source)
+        self.assertIn("self._router.route", source)
 
     def test_chat_service_delegates_context_and_dialog(self) -> None:
         """测试用例：test_chat_service_delegates_context_and_dialog。"""
@@ -145,18 +145,17 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
         self.assertNotIn("_safe_log_usage", source)
         self.assertNotIn("self._llm.chat", source)
 
-    def test_onebot_handler_uses_injected_chat_module(self) -> None:
-        """测试用例：test_onebot_handler_uses_injected_chat_module。"""
+    def test_message_dispatcher_is_framework_independent(self) -> None:
+        """测试用例：分发层不导入机器人框架，不直接创建调度器。"""
         source = (
-            SYSTEM_ROOT / "adapters/driving/onebot/handlers.py"
+            SYSTEM_ROOT / "adapters/driving/message_dispatcher.py"
         ).read_text(encoding="utf-8")
         self.assertNotIn("ChatScheduler", source)
-        self.assertIn("from ports.chat_module import ChatScenario", source)
-        self.assertIn("chat_module.submit", source)
         self.assertNotIn("from verticals", source)
+        self.assertNotIn("nonebot", source)
         self.assertFalse(
-            (SYSTEM_ROOT / "adapters/driving/onebot/scheduler.py").exists(),
-            "scheduler implementation must live in units/SchedulerUnit",
+            (SYSTEM_ROOT / "adapters/driving/onebot").exists(),
+            "OneBot/NoneBot driving adapter must be removed",
         )
 
     def test_dialog_builder_has_identity_context(self) -> None:

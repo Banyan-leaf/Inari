@@ -80,6 +80,10 @@ class Router:
                     return RouteDecision(
                         kind="memory", command="forget", arguments=arguments, route=inbound
                     )
+                if command in {"remember", "correct"}:
+                    return RouteDecision(
+                        kind="memory", command=command, arguments=arguments, route=inbound
+                    )
                 if command == "forget-all" and inbound.is_admin:
                     return RouteDecision(
                         kind="memory", command="forget_all", arguments=arguments, route=inbound

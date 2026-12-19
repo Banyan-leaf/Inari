@@ -65,6 +65,75 @@ class FakeStore:
         return "会话摘要"
 
 
+class ScopedStore(FakeStore):
+    """带跨作用域用户记忆列表的 FakeStore。"""
+    async def list_user_memory_scopes(self, user_id):
+        return [
+            MemoryScope("private", "111"),
+            MemoryScope("group", "9"),
+            MemoryScope("group", "101"),
+        ]
+
+    async def recent_user_messages_excluding_scope(self, user_id, scope, limit=12):
+        if scope.type != "group":
+            return []
+        now = datetime.now(timezone.utc)
+        return [
+            StoredMessage(
+                id=2,
+                scope=MemoryScope("private", "111"),
+                user_id="111",
+                role="user",
+                content="1+1等于几，先不要回答",
+                source_msg_id=2,
+                token_count=5,
+                metadata={},
+                created_at=now,
+            ),
+            StoredMessage(
+                id=3,
+                scope=MemoryScope("private", "111"),
+                user_id="111",
+                role="assistant",
+                content="好，等你在群里再问",
+                source_msg_id=3,
+                token_count=5,
+                metadata={},
+                created_at=now,
+            ),
+        ]
+
+
+    async def resolve_identity_mentions(self, text, limit=8):
+        if "小纸" in text:
+            return [
+                {
+                    "alias": "小纸",
+                    "subject_user_id": "2781401562",
+                    "source": "manual",
+                    "confidence": 0.95,
+                    "qq_nickname": "面巾纸",
+                    "group_cards": "纸♭",
+                }
+            ]
+        return []
+
+    async def recent_group_messages_for_user(self, user_id, limit=12):
+        now = datetime.now(timezone.utc)
+        return [
+            StoredMessage(
+                id=4,
+                scope=MemoryScope("group", "101"),
+                user_id="222",
+                role="user",
+                content="老牧师是指一个人宁静、祥和、令人向往",
+                source_msg_id=4,
+                token_count=5,
+                metadata={"display_name": "纸♭"},
+                created_at=now,
+            )
+        ]
+
 class FakeRewriter:
     """FakeRewriter：test_context_pipeline。"""
     def __init__(self) -> None:
@@ -220,6 +289,66 @@ class ContextPipelineTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(builder.current_user_id, "111")
 
 
+    async def test_group_retrieval_also_includes_user_private_and_other_group_memories(self) -> None:
+        """群聊检索应纳入该用户的私聊记忆和其他群的个人记忆。"""
+        retriever = FakeRetriever()
+        await pipeline(store=ScopedStore(), retriever=retriever).build(
+            MemoryScope("group", "9"), "111", "当前消息"
+        )
+        scopes = [(call[0].type, call[0].id) for call in retriever.calls]
+        self.assertIn(("group", "9"), scopes)
+        self.assertIn(("private", "111"), scopes)
+        self.assertIn(("group", "101"), scopes)
+        by_scope = {(call[0].type, call[0].id): call[2] for call in retriever.calls}
+        self.assertTrue(by_scope[("group", "9")].get("include_shared", True))
+        self.assertIsNone(by_scope[("private", "111")]["subject_user_id"])
+        self.assertTrue(by_scope[("private", "111")]["include_shared"])
+        self.assertEqual(by_scope[("group", "101")]["subject_user_id"], "111")
+        self.assertFalse(by_scope[("group", "101")]["include_shared"])
+
+    async def test_group_context_includes_user_private_recent_messages(self) -> None:
+        """群聊上下文中应包含该用户在其他会话的近期消息（如私聊的 1+1）。"""
+        prepared = await pipeline(store=ScopedStore()).build(
+            MemoryScope("group", "9"), "111", "刚才我在私聊问了什么"
+        )
+        self.assertIn("<cross_scope_history", prepared.cross_scope_block)
+        self.assertIn("[私聊] user: 1+1等于几，先不要回答", prepared.cross_scope_block)
+        self.assertIn("[私聊] assistant: 好，等你在群里再问", prepared.cross_scope_block)
+
+    async def test_private_retrieval_includes_user_group_memories(self) -> None:
+        """私聊检索应纳入该用户在群里的个人记忆，但不带入群共享记忆。"""
+        retriever = FakeRetriever()
+        await pipeline(store=ScopedStore(), retriever=retriever).build(
+            MemoryScope("private", "111"), "111", "当前消息"
+        )
+        by_scope = {(call[0].type, call[0].id): call[2] for call in retriever.calls}
+        self.assertIn(("group", "9"), by_scope)
+        self.assertIn(("group", "101"), by_scope)
+        self.assertEqual(by_scope[("group", "9")]["subject_user_id"], "111")
+        self.assertTrue(by_scope[("group", "9")]["include_shared"])
+        self.assertIsNone(by_scope[("private", "111")]["subject_user_id"])
+
+    async def test_identity_alias_is_resolved_and_expands_query(self) -> None:
+        """私聊提到“小纸”时应解析出 QQ 候选，并把纸♭/面巾纸加入检索词。"""
+        retriever = FakeRetriever()
+        prepared = await pipeline(store=ScopedStore(), retriever=retriever).build(
+            MemoryScope("private", "111"), "111", "小纸说的老牧师还记得吗"
+        )
+        self.assertIn("<known_identities", prepared.identity_block)
+        self.assertIn("QQ 2781401562", prepared.identity_block)
+        self.assertIn("纸♭", prepared.identity_block)
+        self.assertIn("纸♭", retriever.calls[0][1])
+        self.assertIn("面巾纸", retriever.calls[0][1])
+
+    async def test_private_context_includes_recent_group_messages(self) -> None:
+        """私聊的跨会话上下文应包含用户所在群的近期消息。"""
+        prepared = await pipeline(store=ScopedStore()).build(
+            MemoryScope("private", "111"), "111", "刚才群里的老牧师是什么"
+        )
+        self.assertIn("[群聊:101]", prepared.cross_scope_block)
+        self.assertIn("老牧师是指一个人宁静、祥和、令人向往", prepared.cross_scope_block)
+
+
 class DisplayNameTest(unittest.TestCase):
     """DisplayNameTest：测试用例集合。"""
     def test_group_prefers_card_then_nickname(self) -> None:
@@ -269,7 +398,7 @@ class DialogBuilderTest(unittest.TestCase):
         """测试用例：test_group_dialog_includes_speaker_identity_and_history_labels。"""
         now = datetime.now(timezone.utc)
         history = [
-            StoredMessage(2, MemoryScope("group", "9"), "222", "user", "旧问", None, None, {}, now),
+            StoredMessage(2, MemoryScope("group", "9"), "222", "user", "旧问", None, None, {"display_name": "纸♭"}, now),
             StoredMessage(3, MemoryScope("group", "9"), "222", "assistant", "旧答", None, None, {}, now),
         ]
         identity = ActorIdentity(platform="qq", user_id="111", display_name="策划-小明")
@@ -282,10 +411,42 @@ class DialogBuilderTest(unittest.TestCase):
             is_group=True,
         )
         self.assertIn('<current_speaker platform="qq" user_id="111" display_name="策划-小明" group_id="9"', messages[0].content)
-        self.assertEqual(messages[1].content, "[QQ:222] 旧问")
+        self.assertEqual(messages[1].content, "[QQ:222 | 纸♭] 旧问")
         self.assertEqual(messages[2].content, "旧答")
         self.assertEqual(messages[3].content, "[QQ:111 | 策划-小明] 新问")
 
+    def test_dialog_injects_cross_scope_history_block(self) -> None:
+        """测试用例：其他会话历史块应注入系统提示。"""
+        messages = DialogBuilder("人格").build(
+            "<memory_data>记忆</memory_data>",
+            [],
+            "群里的问题",
+            cross_scope_block="<cross_scope_history>私聊内容</cross_scope_history>",
+        )
+        self.assertIn("<cross_scope_history>私聊内容</cross_scope_history>", messages[0].content)
+
+    def test_group_history_without_display_name_falls_back_to_qq_id(self) -> None:
+        """测试用例：历史消息缺少昵称时回退 QQ 号标签。"""
+        now = datetime.now(timezone.utc)
+        history = [
+            StoredMessage(2, MemoryScope("group", "9"), "222", "user", "旧问", None, None, {}, now),
+        ]
+        identity = ActorIdentity(platform="qq", user_id="111", display_name="新问者")
+        messages = DialogBuilder("人格").build(
+            "<memory_data>记忆</memory_data>", history, "新问", identity=identity, group_id="9", is_group=True
+        )
+        self.assertEqual(messages[1].content, "[QQ:222] 旧问")
+
+
+    def test_dialog_injects_identity_block(self) -> None:
+        """身份解析块应注入系统提示。"""
+        messages = DialogBuilder("人格").build(
+            "<memory_data>记忆</memory_data>",
+            [],
+            "小纸是谁",
+            identity_block="<known_identities>小纸→2781401562</known_identities>",
+        )
+        self.assertIn("<known_identities>小纸→2781401562</known_identities>", messages[0].content)
 
 if __name__ == "__main__":
     unittest.main()

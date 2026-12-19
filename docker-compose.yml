@@ -2,7 +2,7 @@ name: inari
 
 services:
   migrate:
-    image: inari-nonebot:local
+    image: inari-astrbot:local
     container_name: inari-migrate
     restart: "no"
     env_file:
@@ -20,32 +20,36 @@ services:
     networks:
       - qqbot
 
-  nonebot:
+  astrbot:
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
-    image: inari-nonebot:local
-    container_name: inari-nonebot
+    image: inari-astrbot:local
+    container_name: inari-astrbot
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      ENVIRONMENT: prod
+      INARI_HOME: /app
+      INARI_HTTP_PORT: "8080"
       PYTHONUNBUFFERED: "1"
       TZ: "${TZ:-Asia/Shanghai}"
+      ASTRBOT_DASHBOARD_INITIAL_PASSWORD: "${ASTRBOT_DASHBOARD_PASSWORD:-}"
     volumes:
-      - ./system:/app/system
+      - ./docker/astrbot/data:/AstrBot/data
+      - ./integrations/astrbot_plugin_inari:/AstrBot/data/plugins/astrbot_plugin_inari:ro
+      - ./system:/app/system:ro
       - ./frontend/console:/app/frontend/console:ro
-      - ./start_clean.py:/app/start_clean.py:ro
       - ./docker/shared:/shared
+      - "${RUN_STUDIO_HOST_DIR:-../Run-Studio}:/opt/run-studio"
+      - "${RUN_STUDIO_PRIVATE_KEY_HOST:?set RUN_STUDIO_PRIVATE_KEY_HOST in .env}:/run/secrets/run_studio_private.txt:ro"
     expose:
-      - "8080"
+      - "6199"
     ports:
       - "127.0.0.1:18080:8080"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "127.0.0.1:6185:6185"
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,32 +69,50 @@ services:
         ]
       interval: 5s
       timeout: 3s
-      retries: 12
-      start_period: 10s
+      retries: 24
+      start_period: 20s
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "5"
 
-  napcat:
-    image: mlikiowa/napcat-docker:v4.18.42
-    container_name: inari-napcat
+  snowluma:
+    image: ${SNOWLUMA_IMAGE:-docker.m.daocloud.io/motricseven7/snowluma:v2.4.2}
+    container_name: inari-snowluma
     restart: unless-stopped
     pull_policy: never
+    shm_size: 1gb
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp=unconfined
     environment:
-      NAPCAT_UID: "${NAPCAT_UID:-1000}"
-      NAPCAT_GID: "${NAPCAT_GID:-1000}"
-      WEBUI_TOKEN: "${NAPCAT_WEBUI_TOKEN:?set NAPCAT_WEBUI_TOKEN in .env}"
+      VNC_PASSWD: "${SNOWLUMA_VNC_PASSWD:?set SNOWLUMA_VNC_PASSWD in .env}"
+      SNOWLUMA_ACCEPT_EULA: "1"
+      SNOWLUMA_ACCEPT_PRIVACY: "1"
+      SNOWLUMA_UID: "${SNOWLUMA_UID:-1000}"
+      SNOWLUMA_GID: "${SNOWLUMA_GID:-1000}"
+      SNOWLUMA_WEBUI_HOST: "0.0.0.0"
+      SNOWLUMA_WEBUI_PORT: "5099"
+      SNOWLUMA_LOG_LEVEL: "${SNOWLUMA_LOG_LEVEL:-info}"
+      SNOWLUMA_SCREEN: "${SNOWLUMA_SCREEN:-1920x1080x24}"
+      SNOWLUMA_HOOK_AUTOLOAD: "1"
+      SNOWLUMA_EXTRA_QQ_HOMES: ""
+      SNOWLUMA_QQ_FLAGS: "--disable-gpu --disable-software-rasterizer --disable-gpu-compositing"
       TZ: "${TZ:-Asia/Shanghai}"
-    volumes:
-      - ./docker/napcat/config:/app/napcat/config
-      - ./docker/napcat/qq:/app/.config/QQ
-      - ./docker/shared:/shared
     ports:
-      - "127.0.0.1:6099:6099"
+      - "127.0.0.1:5099:5099"
+      - "127.0.0.1:6081:6081"
+    volumes:
+      - ./docker/snowluma/data:/app/data
+      - ./docker/snowluma/config:/app/.config
+      - ./docker/snowluma/local:/app/.local/share
+      - ./docker/shared:/shared
     depends_on:
-      nonebot:
+      astrbot:
         condition: service_healthy
     networks:
       - qqbot
@@ -118,6 +140,8 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/data/postgres/backups:/backups
+    ports:
+      - "127.0.0.1:15432:5432"
     expose:
       - "5432"
     networks:
@@ -155,6 +179,9 @@ services:
       - neo4j_data:/data
       - ./docker/data/neo4j/logs:/logs
       - ./docker/data/neo4j/backups:/backups
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
     expose:
       - "7687"
     networks:

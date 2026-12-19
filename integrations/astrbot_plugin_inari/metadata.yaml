@@ -1,0 +1,8 @@
+name: astrbot_plugin_inari
+author: Inari
+version: "1.0.0"
+desc: 将 aiocqhttp（SnowLuma）QQ 消息桥接到 Inari 自研对话/记忆/图谱核心
+short_desc: Inari 核心接入
+support_platforms:
+  - aiocqhttp
+astrbot_version: ">=4.30,<5"

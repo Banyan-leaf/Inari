@@ -2,7 +2,7 @@
 # Inari · test_m0_core
 # 文件：system/tests/unit/test_m0_core.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driving.onebot.addressing, asyncio, ports.chat, units.ChatUnit.service, unittest
+# 依赖：adapters.driving.triggers, asyncio, ports.chat, units.ChatUnit.service, unittest
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -10,7 +10,7 @@
 import asyncio
 import unittest
 
-from adapters.driving.onebot.addressing import RecentSentMessages
+from adapters.driving.triggers import RecentSentMessages
 from ports.chat import ChatRequest
 from units.ChatUnit.service import PlaceholderChatService
 

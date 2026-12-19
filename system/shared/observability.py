@@ -2,7 +2,7 @@
 # Inari · 结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏
 # 文件：system/shared/observability.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：contextvars, datetime, json, logging, logging.handlers, nonebot.log, os, pathlib, typing, uuid
+# 依赖：contextvars, datetime, json, logging, logging.handlers, os, pathlib, typing, uuid
 # 联动：被 composition.bootstrap, tests.unit.test_observability, units.AuditUnit.service, units.ChatUnit.service, units.ToolUnit.external 导入
 # 层级：Shared — 配置与公共设施
 """结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏。"""
@@ -208,14 +208,12 @@ class _FrameworkFormatter(logging.Formatter):
 
 
 def configure_framework_logging(path: str | None = None) -> None:
-    """为 NoneBot/loguru 框架日志增加带 request_id 的 JSONL 文件 sink。"""
+    """为 AstrBot 框架日志增加带 request_id 的 JSONL 文件 handler。"""
 
     global _framework_log_configured
     if _framework_log_configured:
         return
     try:
-        from nonebot.log import logger as framework_logger
-
         target = path or os.getenv(
             "FRAMEWORK_LOG_PATH", "/shared/inari-framework.jsonl"
         )
@@ -227,32 +225,9 @@ def configure_framework_logging(path: str | None = None) -> None:
             encoding="utf-8",
         )
         handler.setFormatter(_FrameworkFormatter())
-        file_logger = logging.getLogger("inari.framework")
-        file_logger.setLevel(logging.INFO)
-        file_logger.propagate = False
-        if not file_logger.handlers:
-            file_logger.addHandler(handler)
-        else:
-            handler.close()
-            handler = None
-
-        def sink(message) -> None:
-            record = message.record
-            file_logger.info(
-                record["message"],
-                extra={
-                    "request_id": current_request_id(),
-                    "source_module": record["module"],
-                    "source_function": record["function"],
-                    "source_line": record["line"],
-                },
-            )
-
-        framework_logger.add(sink, level="INFO", enqueue=True)
-        if handler is not None:
-            _framework_log_configured = True
-        else:
-            _framework_log_configured = True
+        framework_logger = logging.getLogger("astrbot")
+        framework_logger.addHandler(handler)
+        _framework_log_configured = True
     except Exception as exc:  # noqa: BLE001 - logging must not break startup
         logging.getLogger(__name__).warning(
             "framework JSON log initialization failed: %s", type(exc).__name__

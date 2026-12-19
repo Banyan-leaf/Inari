@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# Inari · 对话端口：领域层只依赖这里的抽象，不依赖 OneBot/NoneBot
+# Inari · 对话端口：领域层只依赖这里的抽象，不依赖具体机器人框架
 # 文件：system/ports/chat.py
 # 版本：随 Inari 仓库统一管理
 # 依赖：dataclasses, typing
 # 联动：被 adapters.driving.onebot.handlers, composition.runtime, core.dialog.builder, core.tool_calling.runner, ports.chat_module, ports.db.tools, tests.integration.test_chat_flow 等 导入
 # 层级：L0 — Ports
-"""对话端口：领域层只依赖这里的抽象，不依赖 OneBot/NoneBot。"""
+"""对话端口：领域层只依赖这里的抽象，不依赖具体机器人框架。"""
 
 from __future__ import annotations
 

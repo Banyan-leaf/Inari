@@ -2,7 +2,7 @@
 # Inari · test_llm_and_extraction
 # 文件：system/tests/unit/test_llm_and_extraction.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.ai.deepseek, adapters.driving.onebot.handlers, datetime, httpx, json, ports.llm, ports.memory, shared.llm_settings, units.MemoryUnit.extraction, units.MemoryUnit.query_rewrite 等
+# 依赖：adapters.driven.ai.deepseek, core.utils.text, datetime, httpx, json, ports.llm, ports.memory, shared.llm_settings, units.MemoryUnit.extraction, units.MemoryUnit.query_rewrite 等
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -17,7 +17,7 @@ from uuid import uuid4
 import httpx
 
 from adapters.driven.ai.deepseek import DeepSeekClient
-from adapters.driving.onebot.handlers import split_reply_text
+from core.utils.text import split_reply_text
 from ports.llm import LlmError, LlmMessage, LlmResponse, LlmToolCall, LlmToolSpec
 from ports.memory import MemoryRecord, MemoryScope, StoredMessage
 from shared.llm_settings import DeepSeekSettings
@@ -326,6 +326,59 @@ class MemoryExtractorTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["temperature"], 0.0)
         self.assertNotIn("max_tokens", kwargs)
 
+
+    async def test_drops_third_party_alias_as_self_claim(self) -> None:
+        """第三人称举例中的称呼不能误抽成用户自称。"""
+        payload = {
+            "memories": [
+                {
+                    "content": "用户喜欢以群昵称「纸阁下」称呼自己",
+                    "kind": "preference",
+                    "importance": 0.8,
+                    "confidence": 0.8,
+                }
+            ]
+        }
+        llm = FakeLlm([_response(json.dumps(payload, ensure_ascii=False))])
+        result = await MemoryExtractor(llm, "记忆抽取器").extract(
+            scope=MemoryScope("group", "1"),
+            user_id="763148834",
+            user_text="当然，如果你喜欢的话，你直接叫别人的群昵称也可以，比如说纸阁下，我就挺喜欢的",
+            assistant_text="记着了",
+        )
+        self.assertEqual(result.memories, [])
+
+    async def test_parses_group_shared_definition_flag(self) -> None:
+        """群聊通用定义可标记 shared，私聊中即使模型返回 true 也不生效。"""
+        payload = {
+            "memories": [
+                {
+                    "content": "群内「老牧师」指一个人宁静、祥和、令人向往",
+                    "kind": "fact",
+                    "importance": 0.6,
+                    "confidence": 0.8,
+                    "shared": True,
+                }
+            ]
+        }
+        group_result = await MemoryExtractor(
+            FakeLlm([_response(json.dumps(payload, ensure_ascii=False))]), "记忆抽取器"
+        ).extract(
+            scope=MemoryScope("group", "1017102378"),
+            user_id="2781401562",
+            user_text="老牧师是指一个人宁静，祥和，令人向往",
+            assistant_text="记下了",
+        )
+        self.assertTrue(group_result.memories[0].shared)
+        private_result = await MemoryExtractor(
+            FakeLlm([_response(json.dumps(payload, ensure_ascii=False))]), "记忆抽取器"
+        ).extract(
+            scope=MemoryScope("private", "2781401562"),
+            user_id="2781401562",
+            user_text="老牧师是指一个人宁静，祥和，令人向往",
+            assistant_text="记下了",
+        )
+        self.assertFalse(private_result.memories[0].shared)
 
     async def test_explicit_remember_boosts_confidence(self) -> None:
         """测试用例：test_explicit_remember_boosts_confidence。"""

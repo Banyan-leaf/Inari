@@ -100,6 +100,7 @@ class ToolSettings:
     router_enabled: bool = True
     router_limit: int = 8
     router_min_tools: int = 12
+    two_level_enabled: bool = False
 
     def __post_init__(self) -> None:
         """__post_init__：M3 工具循环、超时与审批配置的内部辅助操作。
@@ -156,4 +157,5 @@ class ToolSettings:
             router_enabled=_env_bool("TOOL_ROUTER_ENABLED", True),
             router_limit=_env_int("TOOL_ROUTER_LIMIT", 8, minimum=1),
             router_min_tools=_env_int("TOOL_ROUTER_MIN_TOOLS", 12, minimum=1),
+            two_level_enabled=_env_bool("TOOL_TWO_LEVEL_ENABLED", False),
         )

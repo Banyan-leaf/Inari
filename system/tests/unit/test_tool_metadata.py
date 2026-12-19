@@ -13,6 +13,7 @@ import unittest
 
 from ports.tools import ToolExample, ToolManifest
 from units.ToolUnit.metadata import (
+    apply_tool_override,
     format_tool_description,
     metadata_warnings,
     resolve_tool_override,
@@ -56,6 +57,43 @@ class ToolMetadataTest(unittest.TestCase):
         self.assertIn("missing_description", warnings)
         self.assertIn("missing_when_to_use", warnings)
         self.assertTrue(any(w.startswith("invalid_parameters_schema") for w in warnings))
+
+
+    def test_parameter_schema_override_repairs_missing_description(self) -> None:
+        """测试用例：参数 schema 覆盖可补回缺失描述与类型。"""
+        manifest = ToolManifest(
+            name="mcp_composio_composio_multi_execute_tool",
+            description="执行多个 Composio 工具。",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "tools": {"type": "array", "description": "工具列表"},
+                    "sync_response_to_workbench": {"not": {}},
+                },
+                "required": ["tools", "sync_response_to_workbench"],
+            },
+            when_to_use="用户确认后执行工具时。",
+            returns="工具执行结果。",
+        )
+        self.assertIn(
+            "missing_parameter_description:sync_response_to_workbench",
+            metadata_warnings(manifest),
+        )
+        updated = apply_tool_override(
+            manifest,
+            {
+                "parameter_schemas": {
+                    "sync_response_to_workbench": {
+                        "type": "boolean",
+                        "description": "是否把完整结果同步到 workbench。",
+                    }
+                }
+            },
+        )
+        schema = updated.parameters["properties"]["sync_response_to_workbench"]
+        self.assertEqual(schema["type"], "boolean")
+        self.assertEqual(schema["description"], "是否把完整结果同步到 workbench。")
+        self.assertNotIn("missing_parameter_description:sync_response_to_workbench", metadata_warnings(updated))
 
     def test_exact_override_wins_over_wildcard(self) -> None:
         """测试用例：test_exact_override_wins_over_wildcard。"""

@@ -1,5 +1,7 @@
 # Inari 项目交接提示词（Next AI）
 
+> **2026-12-17 技术栈迁移**：运行链路已改为 **SnowLuma（OneBot v11）→ AstrBot（aiocqhttp）→ astrbot_plugin_inari → Inari 自研核心**；NoneBot 与 NapCat 已移除，以下涉及它们的部署/架构描述以 README.md 与当前代码为准。
+
 > 生成时间：2026-12-15（Asia/Shanghai）
 > 项目根：`D:\Projects\projects\Inari`（WSL：`/mnt/d/Projects/projects/Inari`）
 > 用途：上下文丢失后，接手开发用的完整交接说明。先读完本文件，再动作。

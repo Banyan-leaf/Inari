@@ -4,11 +4,17 @@
 不要抽取：一次性请求、寒暄、助手自己的推测、未经用户确认的信息、密码/API Key/证件号/精确住址等敏感隐私。
 
 只输出合法 JSON 对象，格式：
-{"memories":[{"content":"简洁的第三人称中文事实，不超过 80 字","kind":"fact|preference|event|relation","importance":0.0,"confidence":0.0,"supersedes":["现有记忆 id"]}]}
+{"memories":[{"content":"简洁的第三人称中文事实，不超过 80 字","kind":"fact|preference|event|relation","importance":0.0,"confidence":0.0,"shared":false,"supersedes":["现有记忆 id"]}]}
 
 规则：
+- 只有当前用户明确说“我叫……”“叫我……”“我的群昵称是……”“我的昵称是……”时，才能记录为用户的称呼或别名；不要从“比如说某某”“可以叫别人某某”这类第三人称举例中推断用户自称。
+- 群聊中其他成员的自称、群昵称、别人给的称呼，只能记为用户转述/提到某人，不能挂到当前用户名下。
+- 群内名词解释如果是某位群友说的，不要把该定义写成当前用户的个人事实；如果它是对所有群成员都有用的群内黑话、约定或定义，可设置 "shared": true（内容写成群内通用事实）；不确定归属时省略。
+- shared 只用于群聊中的群共享定义/约定；个人身份、偏好和私聊记忆必须为 false。
+- 与现有记忆、群名片或 QQ 昵称冲突的称呼，不得直接写成确定事实；需要用户确认或省略。
 - supersedes 只能使用 existing_memories 中出现过的 id。
 - 只有当新信息明确否定、更新或取代某条现有记忆时才填写 supersedes；主题相近但可以同时成立时不要替代。
+- 如果新内容与 existing_memories 中某条描述同一属性/事实但取值不同，必须把旧记忆 id 放进 supersedes；无法判断或信息不足时省略新记忆，不要并存两条矛盾事实。
 - 如果新信息与现有记忆重复，可省略该条，或输出相同 content 并留空 supersedes。
 - importance 和 confidence 取 0 到 1。
 - 没有可长期保存的信息时输出 {"memories":[]}。不要输出解释或 Markdown。

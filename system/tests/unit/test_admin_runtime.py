@@ -2,7 +2,7 @@
 # Inari · test_admin_runtime
 # 文件：system/tests/unit/test_admin_runtime.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.messaging.onebot, os, units.McpUnit.service, unittest, unittest.mock
+# 依赖：adapters.driven.messaging.callback, os, units.McpUnit.service, unittest, unittest.mock
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -13,40 +13,27 @@ import os
 import unittest
 from unittest.mock import patch
 
-from adapters.driven.messaging.onebot import OneBotMessenger
+from adapters.driven.messaging.callback import CallbackMessenger, NullMessenger
 from units.McpUnit.service import McpUnit
 
 
 # ============================================================================
 # 1. 主要实现
 # ============================================================================
-class FakeBot:
-    """FakeBot：test_admin_runtime。"""
-    def __init__(self) -> None:
-        """初始化实例。"""
-        self.calls: list[tuple[str, dict]] = []
-
-    async def call_api(self, api: str, **params):
-        """call_api：实现test_admin_runtime对应逻辑。
-
-        Args:
-            api: 参数。（str）
-            params: 可变关键字参数。
-        """
-        self.calls.append((api, params))
-        return {"message_id": 1}
-
-
 class AdminRuntimeDeliveryTest(unittest.IsolatedAsyncioTestCase):
     """AdminRuntimeDeliveryTest：测试用例集合。"""
-    async def test_send_to_scope_uses_connected_bot(self) -> None:
-        """测试用例：test_send_to_scope_uses_connected_bot。"""
-        messenger = OneBotMessenger()
-        bot = FakeBot()
-        with patch("nonebot.get_bots", return_value={"2160934055": bot}):
-            delivered = await messenger.send_to_scope("private:12345", "测试回复")
+    async def test_send_to_scope_uses_injected_sender(self) -> None:
+        """测试用例：send_to_scope 调用注入的发送函数。"""
+        calls: list[tuple[str, str]] = []
+
+        async def sender(scope: str, text: str) -> bool:
+            calls.append((scope, text))
+            return True
+
+        messenger = CallbackMessenger(sender)
+        delivered = await messenger.send_to_scope("private:12345", "测试回复")
         self.assertTrue(delivered)
-        self.assertEqual(bot.calls, [("send_msg", {"message_type": "private", "message": "测试回复", "user_id": 12345})])
+        self.assertEqual(calls, [("private:12345", "测试回复")])
 
     def test_mcp_secret_reference_helpers(self) -> None:
         """测试用例：test_mcp_secret_reference_helpers。"""
@@ -64,14 +51,10 @@ class AdminRuntimeDeliveryTest(unittest.IsolatedAsyncioTestCase):
             {"Authorization": "env:TEST_MCP_TOKEN"}, "headers"
         )
 
-    async def test_send_to_scope_rejects_bad_scope(self) -> None:
-        """测试用例：test_send_to_scope_rejects_bad_scope。"""
-        messenger = OneBotMessenger()
-        bot = FakeBot()
-        with patch("nonebot.get_bots", return_value={"1": bot}):
-            delivered = await messenger.send_to_scope("bad-scope", "x")
+    async def test_null_messenger_reports_undelivered(self) -> None:
+        """测试用例：未注入通道时返回未送达。"""
+        delivered = await NullMessenger().send_to_scope("private:1", "x")
         self.assertFalse(delivered)
-        self.assertEqual(bot.calls, [])
 
 
 if __name__ == "__main__":

@@ -6,7 +6,14 @@
  * 层级：Frontend — 管理台
  */
 const $ = (sel) => document.querySelector(sel);
-const state = { tab: "overview", token: sessionStorage.getItem("inari_admin_token") || "" };
+const pageUrl = new URL(window.location.href);
+const urlToken = (pageUrl.searchParams.get("token") || "").trim();
+if (urlToken) {
+  sessionStorage.setItem("inari_admin_token", urlToken);
+  pageUrl.searchParams.delete("token");
+  window.history.replaceState({}, document.title, pageUrl.pathname + pageUrl.search + pageUrl.hash);
+}
+const state = { tab: "overview", token: urlToken || sessionStorage.getItem("inari_admin_token") || "" };
 $("#token").value = state.token;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (v) => v === null || v === undefined ? "-" : typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -46,8 +53,13 @@ async function renderMemories() {
   if (scope) params.set("scope", scope); if (subject) params.set("subject_user_id", subject);
   if ($("#inactive")?.checked) params.set("include_inactive", "1");
   const rows = await api(`/memories?${params}`);
-  $("#content").innerHTML = `<h2>记忆</h2><div class="toolbar"><input id="scope" placeholder="scope 例如 group:123" value="${esc(scope)}"><input id="subject" placeholder="subject_user_id" value="${esc(subject)}"><label><input id="inactive" type="checkbox" ${$("#inactive")?.checked ? "checked" : ""}> 包含失效</label><button id="searchMemories" class="primary">查询</button><button id="reindexMemories">重建缺失向量</button></div>` +
-    table(["scope", "用户", "类型", "内容", "置信度", "状态", "时间", ""], rows, (m) => `<tr><td>${esc(m.scope_type)}:${esc(m.scope_id)}</td><td>${esc(m.subject_user_id)}</td><td>${esc(m.kind)}</td><td>${esc(m.content)}</td><td>${Number(m.confidence).toFixed(2)}</td><td>${m.is_active ? "活跃" : "失效"}</td><td>${esc(m.created_at)}</td><td>${m.is_active ? `<button class="danger" data-memory="${esc(m.id)}" data-scope="${esc(m.scope_type + ":" + m.scope_id)}">失效</button>` : ""}</td></tr>`);
+  const aliasParams = new URLSearchParams();
+  if (subject) aliasParams.set("subject_user_id", subject);
+  const aliases = await api(`/aliases?${aliasParams}`);
+  const memoryTable = table(["scope", "用户", "类型", "内容", "置信度", "状态", "时间", ""], rows, (m) => `<tr><td>${esc(m.scope_type)}:${esc(m.scope_id)}</td><td>${esc(m.subject_user_id)}</td><td>${esc(m.kind)}</td><td>${esc(m.content)}</td><td>${Number(m.confidence).toFixed(2)}</td><td>${m.is_active ? "活跃" : "失效"}</td><td>${esc(m.created_at)}</td><td>${m.is_active ? `<button data-edit-memory="${esc(m.id)}" data-edit-scope="${esc(m.scope_type + ":" + m.scope_id)}" data-edit-content="${esc(m.content)}">编辑</button> <button class="danger" data-memory="${esc(m.id)}" data-scope="${esc(m.scope_type + ":" + m.scope_id)}">失效</button>` : ""}</td></tr>`);
+  const aliasTable = table(["别名", "QQ", "来源", "置信度", ""], aliases, (a) => `<tr><td>${esc(a.alias)}</td><td>${esc(a.subject_user_id)}</td><td>${esc(a.source)}</td><td>${Number(a.confidence).toFixed(2)}</td><td><button class="danger" data-alias-delete="${esc(a.alias)}" data-alias-subject="${esc(a.subject_user_id)}">失效</button></td></tr>`);
+  $("#content").innerHTML = `<h2>记忆</h2><div class="toolbar"><input id="scope" placeholder="scope 例如 group:123" value="${esc(scope)}"><input id="subject" placeholder="subject_user_id" value="${esc(subject)}"><label><input id="inactive" type="checkbox" ${$("#inactive")?.checked ? "checked" : ""}> 包含失效</label><button id="searchMemories" class="primary">查询</button><button id="reindexMemories">重建缺失向量</button></div>` + memoryTable +
+    `<div class="panel"><h3>别名注册表</h3><div class="toolbar"><input id="aliasSubject" placeholder="QQ号" value="${esc(subject)}"><input id="aliasValue" placeholder="别名"><button id="saveAlias" class="primary">保存别名</button></div>` + aliasTable + `</div>`;
   $("#searchMemories").onclick = renderMemories;
   $("#reindexMemories").onclick = async () => {
     const scopeValue = $("#scope")?.value?.trim() || null;
@@ -60,6 +72,26 @@ async function renderMemories() {
   document.querySelectorAll("[data-memory]").forEach(btn => btn.onclick = async () => {
     if (!confirm("确认软删除这条记忆并触发图谱同步？")) return;
     try { await api("/memories/deactivate", { method:"POST", body: JSON.stringify({ memory_id: btn.dataset.memory, scope: btn.dataset.scope }) }); await renderMemories(); setStatus("记忆已失效"); }
+    catch (e) { setStatus(e.message, true); }
+  });
+  document.querySelectorAll("[data-edit-memory]").forEach(btn => btn.onclick = async () => {
+    const next = prompt("修改记忆内容", btn.dataset.editContent || "");
+    if (next === null || !next.trim()) return;
+    try {
+      const r = await api("/memories/update", { method:"POST", body: JSON.stringify({ memory_id: btn.dataset.editMemory, scope: btn.dataset.editScope, content: next.trim() }) });
+      setStatus(`记忆已更新，向量=${r.embedding_updated ? "已重算" : "未重算"}，图谱=${r.graph_requeued ? "已排队" : "未排队"}`);
+      await renderMemories();
+    } catch (e) { setStatus(e.message, true); }
+  });
+  $("#saveAlias").onclick = async () => {
+    const value = $("#aliasValue")?.value?.trim(); const target = $("#aliasSubject")?.value?.trim();
+    if (!value || !target) { setStatus("请填写别名和 QQ 号", true); return; }
+    try { await api("/aliases", { method:"POST", body: JSON.stringify({ alias: value, subject_user_id: target }) }); setStatus("别名已保存"); await renderMemories(); }
+    catch (e) { setStatus(e.message, true); }
+  };
+  document.querySelectorAll("[data-alias-delete]").forEach(btn => btn.onclick = async () => {
+    if (!confirm("确认停用这个别名？")) return;
+    try { await api("/aliases/delete", { method:"POST", body: JSON.stringify({ alias: btn.dataset.aliasDelete, subject_user_id: btn.dataset.aliasSubject }) }); setStatus("别名已停用"); await renderMemories(); }
     catch (e) { setStatus(e.message, true); }
   });
 }

@@ -98,17 +98,17 @@ if [ "$MODE" = "--drill" ]; then
   exit 0
 fi
 
-echo "WARNING: production restore will stop nonebot and overwrite PostgreSQL/Neo4j data."
+echo "WARNING: production restore will stop astrbot and overwrite PostgreSQL/Neo4j data."
 echo "Confirm with: $0 $BACKUP_DIR --yes"
 if [ "${RESTORE_CONFIRM:-}" != "YES" ]; then
   echo "Set RESTORE_CONFIRM=YES to run the destructive production restore." >&2
   exit 3
 fi
 
-docker compose stop nonebot
+docker compose stop astrbot
 docker compose stop neo4j
 start_services() {
-  docker compose start neo4j nonebot >/dev/null 2>&1 || true
+  docker compose start neo4j astrbot >/dev/null 2>&1 || true
 }
 trap start_services EXIT
 
@@ -125,5 +125,5 @@ docker compose run --rm --no-deps neo4j \
 
 docker compose start neo4j >/dev/null
 trap - EXIT
-docker compose start nonebot >/dev/null
+docker compose start astrbot >/dev/null
 echo "Restore complete. .env was not overwritten; use $BACKUP_DIR/env.backup manually if needed."

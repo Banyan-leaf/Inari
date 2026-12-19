@@ -74,6 +74,10 @@ class MemorySettings:
     summary_max_chars: int = 300
     summary_enabled: bool = True
     summary_every_messages: int = 6
+    unify_user_scopes: bool = True
+    cross_scope_recent_messages: int = 12
+    cross_scope_group_recent_messages: int = 12
+    cross_scope_history_max_chars: int = 1200
 
     def __post_init__(self) -> None:
         """__post_init__：记忆检索与上下文注入参数，全部允许环境变量覆盖的内部辅助操作。
@@ -97,6 +101,12 @@ class MemorySettings:
             raise ValueError("memory token/summary budgets must be positive")
         if self.summary_every_messages < 1:
             raise ValueError("summary_every_messages must be >= 1")
+        if self.cross_scope_recent_messages < 0:
+            raise ValueError("cross_scope_recent_messages must be >= 0")
+        if self.cross_scope_group_recent_messages < 0:
+            raise ValueError("cross_scope_group_recent_messages must be >= 0")
+        if self.cross_scope_history_max_chars < 1:
+            raise ValueError("cross_scope_history_max_chars must be >= 1")
 
     @classmethod
     def from_env(cls) -> "MemorySettings":
@@ -117,4 +127,8 @@ class MemorySettings:
             summary_max_chars=_env_int("SUMMARY_MAX_CHARS", 300),
             summary_enabled=_env_bool("SUMMARY_ENABLED", True),
             summary_every_messages=_env_int("SUMMARY_UPDATE_EVERY_MESSAGES", 6),
+            unify_user_scopes=_env_bool("MEMORY_UNIFY_USER_SCOPES", True),
+            cross_scope_recent_messages=_env_int("MEMORY_CROSS_SCOPE_RECENT_MESSAGES", 12, minimum=0),
+            cross_scope_group_recent_messages=_env_int("MEMORY_CROSS_SCOPE_GROUP_RECENT_MESSAGES", 12, minimum=0),
+            cross_scope_history_max_chars=_env_int("MEMORY_CROSS_SCOPE_HISTORY_MAX_CHARS", 1200),
         )

@@ -422,6 +422,86 @@ class PostgresGraphRepository:
                         self._default_max_attempts,
                     )
 
+    async def reset_memory_graph(
+        self, scope: MemoryScope, memory_id: UUID, *, max_attempts: int | None = None
+    ) -> bool:
+        """清除一条记忆的旧图关联并重新排入抽取任务（用于记忆内容修正后重建图）。"""
+
+        attempts = max(1, int(max_attempts or self._default_max_attempts))
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                exists = await conn.fetchval(
+                    """
+                    SELECT 1 FROM memories
+                    WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND is_active
+                    """,
+                    memory_id,
+                    scope.type,
+                    scope.id,
+                )
+                if not exists:
+                    return False
+                await conn.execute(
+                    "DELETE FROM graph_relation_evidence WHERE memory_id = $1",
+                    memory_id,
+                )
+                await conn.execute(
+                    "DELETE FROM memory_entities WHERE memory_id = $1",
+                    memory_id,
+                )
+                await conn.execute(
+                    "DELETE FROM graph_outbox WHERE memory_id = $1",
+                    memory_id,
+                )
+                await conn.execute(
+                    "DELETE FROM graph_extract_jobs WHERE memory_id = $1",
+                    memory_id,
+                )
+                await conn.execute(
+                    """
+                    UPDATE graph_relations r
+                    SET is_active = COALESCE(ev.is_active, false),
+                        updated_at = now()
+                    FROM (
+                        SELECT r2.id, bool_or(e.is_active) AS is_active
+                        FROM graph_relations r2
+                        LEFT JOIN graph_relation_evidence e ON e.relation_id = r2.id
+                        WHERE r2.scope_type = $1 AND r2.scope_id = $2
+                        GROUP BY r2.id
+                    ) ev
+                    WHERE r.id = ev.id
+                      AND r.is_active IS DISTINCT FROM COALESCE(ev.is_active, false)
+                    """,
+                    scope.type,
+                    scope.id,
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO graph_extract_jobs
+                        (memory_id, scope_type, scope_id, user_id, request_id,
+                         status, attempts, max_attempts, next_retry_at, last_error)
+                    SELECT id, scope_type, scope_id, COALESCE(subject_user_id, $4),
+                           $5, 'pending', 0, $6, now(), NULL
+                    FROM memories
+                    WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND is_active
+                    ON CONFLICT (memory_id) DO UPDATE SET
+                        status = 'pending',
+                        attempts = 0,
+                        max_attempts = EXCLUDED.max_attempts,
+                        next_retry_at = now(),
+                        last_error = NULL,
+                        request_id = EXCLUDED.request_id,
+                        updated_at = now()
+                    """,
+                    memory_id,
+                    scope.type,
+                    scope.id,
+                    scope.id,
+                    "memory-rebuild",
+                    attempts,
+                )
+                return True
+
     async def memory_ids_without_outbox(
         self, scope: MemoryScope, memory_ids: Sequence[UUID]
     ) -> list[UUID]:

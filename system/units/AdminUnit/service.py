@@ -158,6 +158,136 @@ class AdminService:
         )
 
 
+    async def admin_update_memory(
+        self, *, scope: str, memory_id: str, content: str, actor: str = "web-admin"
+    ) -> dict:
+        """管理台直接修正记忆内容、重算向量并重排图重建。"""
+
+        store = self._memory_store
+        if store is None:
+            raise RuntimeError("memory store unavailable")
+        parsed_scope = MemoryScope.parse(scope)
+        normalized_id = UUID(memory_id)
+        clean = " ".join(str(content).split()).strip()
+        if not clean:
+            raise ValueError("content is required")
+        existing = await store.get_memory(parsed_scope, normalized_id)
+        if existing is None:
+            raise ValueError("memory not found")
+        embedding = None
+        model = None
+        if self._embedding_provider is not None:
+            vectors = await self._embedding_provider.embed([clean])
+            if not vectors:
+                raise RuntimeError("embedding failed")
+            embedding = vectors[0]
+            model = getattr(self._embedding_provider, "model", None)
+        record = await store.update_memory_content(
+            parsed_scope,
+            normalized_id,
+            clean,
+            embedding=embedding,
+            embedding_model=model,
+            metadata_patch={"corrected": True, "corrected_by": actor},
+        )
+        if record is None:
+            raise RuntimeError("memory update failed")
+        graph_requeued = False
+        if self._graph_enabled and self._graph_repository is not None:
+            try:
+                graph_requeued = await self._graph_repository.reset_memory_graph(
+                    parsed_scope,
+                    normalized_id,
+                    max_attempts=getattr(
+                        self._graph_settings, "extract_max_attempts", 5
+                    ),
+                )
+            except Exception:
+                logger.exception("admin memory graph requeue failed")
+        await self._audit_service.record_admin(
+            actor=actor,
+            action="memory_update",
+            target=f"{scope}:{memory_id}",
+            status="ok",
+            detail={
+                "updated": True,
+                "embedding_updated": embedding is not None,
+                "graph_requeued": graph_requeued,
+            },
+        )
+        return {
+            "updated": True,
+            "embedding_updated": embedding is not None,
+            "graph_requeued": graph_requeued,
+        }
+
+    async def admin_user_aliases(
+        self, *, subject_user_id: str | None = None, q: str | None = None, limit: int = 100
+    ) -> list[dict]:
+        store = self._memory_store
+        if store is None:
+            raise RuntimeError("memory store unavailable")
+        rows = await store.list_user_aliases(
+            subject_user_id=subject_user_id, q=q, limit=limit
+        )
+        return [
+            {
+                **row,
+                "created_at": row["created_at"].isoformat()
+                if hasattr(row.get("created_at"), "isoformat")
+                else row.get("created_at"),
+                "updated_at": row["updated_at"].isoformat()
+                if hasattr(row.get("updated_at"), "isoformat")
+                else row.get("updated_at"),
+            }
+            for row in rows
+        ]
+
+    async def admin_save_alias(
+        self, *, alias: str, subject_user_id: str, actor: str = "web-admin"
+    ) -> dict:
+        store = self._memory_store
+        if store is None:
+            raise RuntimeError("memory store unavailable")
+        row = await store.upsert_user_alias(
+            alias=alias, subject_user_id=subject_user_id, source="manual"
+        )
+        row = {
+            **row,
+            "created_at": row["created_at"].isoformat()
+            if hasattr(row.get("created_at"), "isoformat")
+            else row.get("created_at"),
+            "updated_at": row["updated_at"].isoformat()
+            if hasattr(row.get("updated_at"), "isoformat")
+            else row.get("updated_at"),
+        }
+        await self._audit_service.record_admin(
+            actor=actor,
+            action="alias_save",
+            target=f"{subject_user_id}:{alias}",
+            status="ok",
+            detail={"subject_user_id": subject_user_id, "alias": alias},
+        )
+        return row
+
+    async def admin_delete_alias(
+        self, *, alias: str, subject_user_id: str, actor: str = "web-admin"
+    ) -> dict:
+        store = self._memory_store
+        if store is None:
+            raise RuntimeError("memory store unavailable")
+        deleted = await store.deactivate_user_alias(
+            alias=alias, subject_user_id=subject_user_id
+        )
+        await self._audit_service.record_admin(
+            actor=actor,
+            action="alias_delete",
+            target=f"{subject_user_id}:{alias}",
+            status="ok" if deleted else "not_found",
+            detail={"deleted": deleted},
+        )
+        return {"deleted": deleted}
+
     async def admin_jobs(self, limit: int = 50) -> dict:
         """admin_jobs：实现管理台应用服务：查询、记忆/MCP/策略/配置/图谱/审批操作编排对应逻辑。
 

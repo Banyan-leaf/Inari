@@ -1,59 +1,55 @@
 #!/usr/bin/env python3
-# Inari · M0 运行参数：统一从 NoneBot 已加载的配置中读取，不散落硬编码
+# Inari · M0 运行参数：统一从环境变量读取，不依赖具体机器人框架
 # 文件：system/shared/settings.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：dataclasses, nonebot
-# 联动：被 adapters.driving.onebot.handlers, composition.bootstrap 导入
+# 依赖：dataclasses, json, os
+# 联动：被 adapters.driving.message_dispatcher, composition.bootstrap 导入
 # 层级：Shared — 配置与公共设施
-"""M0 运行参数：统一从 NoneBot 已加载的配置中读取，不散落硬编码。"""
+"""M0 运行参数：统一从环境变量读取，不依赖具体机器人框架。"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-
-from nonebot import get_driver
+import json
+import os
 
 DEFAULT_M0_REPLY = "Inari 已连通（M0 占位回复，LLM 尚未接入）。"
 
 
-# ============================================================================
-# 1. 主要实现
-# ============================================================================
+def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    """解析 JSON 数组或逗号分隔列表形式的环境变量。"""
+
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    value = raw.strip()
+    try:
+        parsed = json.loads(value)
+    except ValueError:
+        parsed = [part.strip() for part in value.split(",") if part.strip()]
+    if isinstance(parsed, str):
+        parsed = [parsed]
+    if not isinstance(parsed, (list, tuple, set)):
+        return default
+    items = {str(item).strip() for item in parsed if str(item).strip()}
+    return tuple(sorted(items)) if items else default
+
+
 @dataclass(frozen=True, slots=True)
 class M0Settings:
-    """M0Settings：M0 运行参数：统一从 NoneBot 已加载的配置中读取，不散落硬编码。"""
+    """M0Settings：M0 运行参数：统一从环境变量读取，不依赖具体机器人框架。"""
+
     chat_reply: str
     command_prefixes: tuple[str, ...]
     superusers: frozenset[str] = frozenset()
 
     @classmethod
-    def from_nonebot(cls) -> "M0Settings":
-        """from_nonebot：实现M0 运行参数：统一从 NoneBot 已加载的配置中读取，不散落硬编码对应逻辑。
+    def from_env(cls) -> "M0Settings":
+        """从进程环境变量构造运行参数。"""
 
-        Returns:
-            'M0Settings'。
-        """
-        config = get_driver().config
-
-        reply = getattr(config, "m0_chat_reply", None)
-        if not isinstance(reply, str) or not reply.strip():
-            reply = DEFAULT_M0_REPLY
-
-        raw_prefixes = getattr(config, "command_start", None)
-        prefixes = tuple(
-            sorted(
-                {
-                    str(prefix)
-                    for prefix in (raw_prefixes or {"/"})
-                    if str(prefix)
-                }
-            )
-        )
-        if not prefixes:
-            prefixes = ("/",)
-
-        raw_superusers = getattr(config, "superusers", set()) or set()
-        superusers = frozenset(str(value) for value in raw_superusers)
+        reply = os.getenv("M0_CHAT_REPLY", "").strip() or DEFAULT_M0_REPLY
+        prefixes = _env_list("COMMAND_START", ("/",))
+        superusers = frozenset(_env_list("SUPERUSERS", ()))
         return cls(
             chat_reply=reply,
             command_prefixes=prefixes,

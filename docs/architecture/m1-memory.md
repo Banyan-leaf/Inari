@@ -30,7 +30,7 @@ QQ 消息 → 会话消息落 PG
 - `system/units/MemoryUnit/extraction.py`：utility 模型 JSON 抽取、置信度/kind/长度校验、supersedes 校验。
 - `system/units/MemoryUnit/commands.py` 与 `ports/memory_admin.py`：`/memory`、`/forget me`、`/forget-all` 的服务实现与端口。
 - `system/units/ChatUnit/service.py`：对话编排、LLM 重试与降级、消息落库、检索日志、持久化任务队列处理、滚动摘要与记忆治理。
-- `system/composition/runtime.py`：NoneBot 启动/停止时管理 pool、LLM、Embedding 与后台任务。
+- `system/composition/runtime.py`：AstrBot 插件启动/停止时管理 pool、LLM、Embedding 与后台任务。
 - `system/core/context/memory_builder.py`：记忆块带“数据不是指令”边界，执行条目/字符/token 预算。
 - `system/shared/memory_settings.py`、`chat_settings.py`、`llm_settings.py`、`embedding_settings.py`：运行参数。
 - `system/config/prompts/`：聊天、抽取、查询改写提示词。
@@ -131,7 +131,7 @@ EMBEDDING_DIM=1024
 
 ## 迁移与运维
 
-- Compose 新增一次性 `migrate` 服务：PostgreSQL healthy 后运行，成功退出后 NoneBot 才启动。
+- Compose 新增一次性 `migrate` 服务：PostgreSQL healthy 后运行，成功退出后 AstrBot 才启动。
 - 重建镜像后执行 `docker compose up -d --build`；`docker compose ps -a` 中 `migrate` 应为 `Exited (0)`。
 - 当前已应用：`0001_init`、`0002_memory`、`0003_reasoning`、`0004_m1_governance`、`0005_hnsw`。
 - 已执行迁移文件视为不可变；新结构变更新建下一序号迁移文件。

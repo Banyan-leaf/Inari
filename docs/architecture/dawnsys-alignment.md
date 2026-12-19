@@ -9,7 +9,7 @@
 - `verticals/` 是 Inari 场景编排层，只保留实际需要的 `ChatModule`。
 - `ports/` 定义抽象边界；`adapters/` 负责协议和基础设施；`composition/` 只负责依赖装配与生命周期。
 
-参考原则，不复制 DawnSys 的 Flask 单体 `core/engine.py`、企业业务 units、全局 service locator `composition/container.py`。Inari 继续使用 NoneBot/FastAPI 与构造器注入。
+参考原则，不复制 DawnSys 的 Flask 单体 `core/engine.py`、企业业务 units、全局 service locator `composition/container.py`。Inari 使用 AstrBot 插件层 + 框架无关核心与构造器注入（管理台 HTTP 使用 Quart）。
 
 ## 当前差距
 
@@ -199,7 +199,7 @@ OneBot scheduler 变为协议监听器。
 - 单元测试：81 项通过
 - 集成测试：25 项通过
 - M4 验收：`overall_ok=True`
-- 生产服务：nonebot/postgres/neo4j/napcat healthy
+- 生产服务：astrbot/postgres/neo4j/snowluma healthy
 - QQ 私聊与群聊冒烟：通过
 - 最新数据库迁移：`0019_tool_approval_code`
 

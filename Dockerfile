@@ -1,23 +1,22 @@
-FROM python:3.11-slim
+# Inari 运行镜像：AstrBot 框架 + Inari 自研核心依赖
+FROM soulter/astrbot:latest
 
 ARG PIP_INDEX_URL=https://pypi.org/simple
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+USER root
+COPY requirements.txt /tmp/inari-requirements.txt
+RUN pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r /tmp/inari-requirements.txt
 
-WORKDIR /app
+COPY system /app/system
+COPY docker/astrbot/entrypoint.sh /app/entrypoint.sh
+COPY docker/astrbot/seed_config.py /app/scripts/seed_astrbot_config.py
+RUN chmod +x /app/entrypoint.sh
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
+ENV INARI_HOME=/app \
+    INARI_HTTP_PORT=8080 \
+    PYTHONUNBUFFERED=1
 
-COPY start_clean.py ./
-COPY system ./system
-COPY frontend ./frontend
+EXPOSE 8080 6185
 
-# 只需读取代码；运行期数据与共享目录由 Compose 挂载。
-USER 1000:1000
-
-EXPOSE 8080
-
-CMD ["python", "start_clean.py"]
+ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/app/entrypoint.sh"]
+CMD ["python", "main.py"]

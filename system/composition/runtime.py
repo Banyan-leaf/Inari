@@ -2,7 +2,7 @@
 # Inari · 应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换
 # 文件：system/composition/runtime.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.ai.deepseek, adapters.driven.ai.openai_embedding, adapters.driven.graph.neo4j_graph, adapters.driven.mcp.client, adapters.driven.messaging.onebot 等
+# 依赖：adapters.driven.ai.deepseek, adapters.driven.ai.openai_embedding, adapters.driven.graph.neo4j_graph, adapters.driven.mcp.client, adapters.driven.messaging.callback 等
 # 联动：被 composition.bootstrap 导入
 # 层级：Composition Root
 """应用运行时：管理异步资源、后台任务 worker 与 ChatResponder 的启停切换。"""
@@ -11,15 +11,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 
 import asyncpg
-import nonebot
 
 from adapters.driven.ai.deepseek import DeepSeekClient
 from adapters.driven.ai.openai_embedding import OpenAIEmbeddingProvider
 from adapters.driven.graph.neo4j_graph import Neo4jGraphStore
 from adapters.driven.mcp.client import HttpMcpClient, StdioMcpClient
-from adapters.driven.messaging.onebot import OneBotMessenger
+from adapters.driven.messaging.callback import NullMessenger
 from adapters.driven.persistence.postgres_admin import PostgresAdminRepository
 from adapters.driven.persistence.postgres_profiles import PostgresProfileRepository
 from adapters.driven.persistence.postgres_graph import PostgresGraphRepository
@@ -47,6 +47,7 @@ from units.ChatUnit.service import ChatService
 from units.GraphUnit.extraction import GraphExtractor
 from units.GraphUnit.service import GraphService
 from units.ToolUnit.builtin import CountMemoriesTool, CurrentTimeTool, EchoTextTool
+from units.ToolUnit.gateway import CallToolTool, SelectToolsTool
 from units.ToolUnit.manager import McpManager
 from units.McpUnit.service import McpUnit
 from units.AdminUnit.service import AdminService
@@ -57,6 +58,8 @@ from units.MemoryUnit.commands import MemoryCommandService
 from units.MemoryUnit.extraction import MemoryExtractor
 from units.MemoryUnit.query_rewrite import QueryRewriter
 from units.MemoryUnit.retrieval import HybridMemoryRetriever
+
+logger = logging.getLogger("inari.runtime")
 
 
 # ============================================================================
@@ -84,6 +87,7 @@ class InariRuntime:
         rewrite_prompt: str,
         summary_prompt: str,
         graph_prompt: str,
+        messenger: object | None = None,
     ) -> None:
         """初始化实例。"""
         self._placeholder = placeholder
@@ -103,6 +107,7 @@ class InariRuntime:
         self._rewrite_prompt = rewrite_prompt
         self._summary_prompt = summary_prompt
         self._graph_prompt = graph_prompt
+        self._messenger = messenger if messenger is not None else NullMessenger()
 
         self._llm: DeepSeekClient | None = None
         self._embedding_provider: OpenAIEmbeddingProvider | None = None
@@ -126,7 +131,7 @@ class InariRuntime:
             None。
         """
         if self._deepseek_settings is None:
-            nonebot.logger.info(
+            logger.info(
                 "DeepSeek is not configured; placeholder chat remains active"
             )
             return
@@ -137,7 +142,7 @@ class InariRuntime:
             try:
                 embedding_provider = OpenAIEmbeddingProvider(self._embedding_settings)
             except Exception:
-                nonebot.logger.exception(
+                logger.exception(
                     "Embedding provider init failed; keyword-only retrieval remains active"
                 )
         try:
@@ -150,7 +155,7 @@ class InariRuntime:
             await llm.aclose()
             if embedding_provider is not None:
                 await embedding_provider.aclose()
-            nonebot.logger.exception(
+            logger.exception(
                 "PostgreSQL unavailable; M1 chat disabled, placeholder remains active"
             )
             return
@@ -178,13 +183,13 @@ class InariRuntime:
                 requeued_graph = await graph_repository.requeue_graph_outbox_processing()
                 requeued_extract = await graph_repository.requeue_graph_extract_processing()
                 if requeued_graph or requeued_extract:
-                    nonebot.logger.info(
-                        "Requeued interrupted graph jobs: outbox={} extract={}",
+                    logger.info(
+                        "Requeued interrupted graph jobs: outbox=%s extract=%s",
                         requeued_graph,
                         requeued_extract,
                     )
             except Exception:
-                nonebot.logger.exception(
+                logger.exception(
                     "Neo4j graph startup check failed; worker will retry automatically"
                 )
 
@@ -196,6 +201,9 @@ class InariRuntime:
             tool_manager.register(CurrentTimeTool())
             tool_manager.register(EchoTextTool())
             tool_manager.register(CountMemoriesTool(store))
+            if self._tool_settings.two_level_enabled:
+                tool_manager.register(SelectToolsTool(tool_manager))
+                tool_manager.register(CallToolTool(tool_manager))
 
         def mcp_client_factory(server):
             return StdioMcpClient(server) if server.transport == "stdio" else HttpMcpClient(server)
@@ -210,7 +218,7 @@ class InariRuntime:
         try:
             await mcp_unit.startup()
         except Exception:
-            nonebot.logger.exception("MCP server startup discovery failed")
+            logger.exception("MCP server startup discovery failed")
 
         try:
             toggles = await admin_repository.load_tool_toggles()
@@ -218,11 +226,11 @@ class InariRuntime:
                 if tool_manager.get_tool(tool_name) is not None:
                     tool_manager.set_tool_enabled(tool_name, enabled)
         except Exception:
-            nonebot.logger.exception("Failed to load persisted tool toggles")
+            logger.exception("Failed to load persisted tool toggles")
         try:
             tool_manager.set_tool_policies(await admin_repository.list_tool_policies())
         except Exception:
-            nonebot.logger.exception("Failed to load persisted tool policies")
+            logger.exception("Failed to load persisted tool policies")
 
         retriever = HybridMemoryRetriever(store, self._memory_settings)
         context_builder = MemoryContextBuilder(self._memory_settings)
@@ -254,11 +262,11 @@ class InariRuntime:
         try:
             requeued = await store.requeue_processing_jobs()
             if requeued:
-                nonebot.logger.info(
-                    "Requeued {} interrupted turn job(s) after startup", requeued
+                logger.info(
+                    "Requeued %s interrupted turn job(s) after startup", requeued
                 )
         except Exception:
-            nonebot.logger.exception("Failed to requeue interrupted turn jobs")
+            logger.exception("Failed to requeue interrupted turn jobs")
 
         self._llm = llm
         self._embedding_provider = embedding_provider
@@ -268,12 +276,17 @@ class InariRuntime:
         self._graph_repository = graph_repository
         self._tool_manager = tool_manager
         self._mcp_unit = mcp_unit
-        self._memory_commands = MemoryCommandService(store)
         self._admin_repository = admin_repository
         self._memory_store = store
         self._responder = chat_service
         self._profile_service = ProfileService(PostgresProfileRepository(pool))
         audit_service = AuditService(admin_repository=admin_repository)
+        self._memory_commands = MemoryCommandService(
+            store,
+            embedding_provider=embedding_provider,
+            graph_service=graph_service,
+            audit_service=audit_service,
+        )
         self._admin_service = AdminService(
             pool=pool,
             memory_store=store,
@@ -296,12 +309,12 @@ class InariRuntime:
             responder=chat_service,
             approve_tool_with_resume=self.approve_tool_with_resume,
             deny_tool=self.deny_tool,
-            messenger=OneBotMessenger(),
+            messenger=self._messenger,
             audit_service=audit_service,
         )
         self._worker_task = asyncio.create_task(self._run_worker(chat_service))
-        nonebot.logger.info(
-            "Inari chat ready: chat_model={} utility_model={} embedding={} graph={} tools={}",
+        logger.info(
+            "Inari chat ready: chat_model=%s utility_model=%s embedding=%s graph=%s tools=%s",
             self._deepseek_settings.chat_model,
             self._deepseek_settings.utility_model,
             (
@@ -329,7 +342,7 @@ class InariRuntime:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                nonebot.logger.exception("Turn job worker iteration failed")
+                logger.exception("Turn job worker iteration failed")
             graph_processed = 0
             if self._graph_service is not None:
                 try:
@@ -337,14 +350,14 @@ class InariRuntime:
                 except asyncio.CancelledError:
                     raise
                 except Exception:
-                    nonebot.logger.exception("Graph outbox worker iteration failed")
+                    logger.exception("Graph outbox worker iteration failed")
             try:
                 if self._mcp_unit is not None:
                     await self._mcp_unit.maybe_reconnect()
             except asyncio.CancelledError:
                 raise
             except Exception:
-                nonebot.logger.exception("MCP reconnect worker iteration failed")
+                logger.exception("MCP reconnect worker iteration failed")
             if processed + graph_processed == 0:
                 await asyncio.sleep(self._chat_settings.job_poll_seconds)
 
@@ -411,7 +424,7 @@ class InariRuntime:
         try:
             return await self._memory_commands.show_memories(request)
         except Exception:
-            nonebot.logger.exception("show memories command failed")
+            logger.exception("show memories command failed")
             return "查看记忆时出现了一点问题，请稍后再试。"
 
     async def forget_me(self, request: MemoryCommandRequest) -> str:
@@ -428,7 +441,7 @@ class InariRuntime:
         try:
             return await self._memory_commands.forget_me(request)
         except Exception:
-            nonebot.logger.exception("forget me command failed")
+            logger.exception("forget me command failed")
             return "清理记忆时出现了一点问题，请稍后再试。"
 
     async def forget_scope(self, request: MemoryCommandRequest) -> str:
@@ -445,8 +458,37 @@ class InariRuntime:
         try:
             return await self._memory_commands.forget_scope(request)
         except Exception:
-            nonebot.logger.exception("forget scope command failed")
+            logger.exception("forget scope command failed")
             return "清理记忆时出现了一点问题，请稍后再试。"
+    async def remember(self, request: MemoryCommandRequest, text: str) -> str:
+        if self._memory_commands is None:
+            return "记忆服务当前未就绪，请稍后再试。"
+        try:
+            return await self._memory_commands.remember(request, text)
+        except Exception:
+            logger.exception("remember command failed")
+            return "记住这条内容时出现了一点问题，请稍后再试。"
+
+    async def forget_matching(self, request: MemoryCommandRequest, query: str) -> str:
+        if self._memory_commands is None:
+            return "记忆服务当前未就绪，请稍后再试。"
+        try:
+            return await self._memory_commands.forget_matching(request, query)
+        except Exception:
+            logger.exception("forget matching command failed")
+            return "清理指定记忆时出现了一点问题，请稍后再试。"
+
+    async def correct(
+        self, request: MemoryCommandRequest, memory_ref: str, new_content: str
+    ) -> str:
+        if self._memory_commands is None:
+            return "记忆服务当前未就绪，请稍后再试。"
+        try:
+            return await self._memory_commands.correct(request, memory_ref, new_content)
+        except Exception:
+            logger.exception("correct memory command failed")
+            return "更正记忆时出现了一点问题，请稍后再试。"
+
     async def approve_tool(
         self,
         approval_id: str,
@@ -470,7 +512,7 @@ class InariRuntime:
                 approval_id, admin_user_id, confirmation_code
             )
         except Exception:
-            nonebot.logger.exception("approve tool command failed")
+            logger.exception("approve tool command failed")
             return "审批处理失败，请稍后再试。"
 
     async def approve_tool_with_resume(
@@ -496,7 +538,7 @@ class InariRuntime:
                 approval_id, admin_user_id, confirmation_code
             )
         except Exception:
-            nonebot.logger.exception("approve tool with resume failed")
+            logger.exception("approve tool with resume failed")
             return ToolApprovalDecision("审批处理失败，请稍后再试。")
 
     async def deny_tool(self, approval_id: str, admin_user_id: str) -> str:
@@ -514,7 +556,7 @@ class InariRuntime:
         try:
             return await self._tool_manager.deny_tool(approval_id, admin_user_id)
         except Exception:
-            nonebot.logger.exception("deny tool command failed")
+            logger.exception("deny tool command failed")
             return "审批处理失败，请稍后再试。"
 
     async def list_approvals(self, scope: str) -> str:
@@ -531,7 +573,7 @@ class InariRuntime:
         try:
             return await self._tool_manager.list_approvals(scope)
         except Exception:
-            nonebot.logger.exception("list approvals command failed")
+            logger.exception("list approvals command failed")
             return "读取待审批列表失败，请稍后再试。"
 
     async def list_all_approvals(self) -> str:
@@ -545,7 +587,7 @@ class InariRuntime:
         try:
             return await self._tool_manager.list_all_approvals()
         except Exception:
-            nonebot.logger.exception("list all approvals command failed")
+            logger.exception("list all approvals command failed")
             return "读取待审批列表失败，请稍后再试。"
 
     @property

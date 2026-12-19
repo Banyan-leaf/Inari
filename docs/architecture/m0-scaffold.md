@@ -4,8 +4,8 @@
 
 在 Inari 内落地可重复启动的 QQ 机器人基础链路：
 
-- NapCat（OneBot v11）通过自定义 bridge 网络的反向 WebSocket 连接 NoneBot2。
-- NoneBot2 注册 `/health`、`/ping`、`/help` 与 ChatUnit 占位回复。
+- SnowLuma（OneBot v11）通过自定义 bridge 网络的反向 WebSocket 连接 AstrBot。
+- AstrBot 插件 `astrbot_plugin_inari` 把消息转给 Inari Router，并提供 `/health`、`/ping`、`/help` 与 ChatUnit 占位回复。
 - PostgreSQL + pgvector、Neo4j 作为内部依赖服务纳入 Compose 健康检查顺序。
 - 密钥集中在根级 `.env`，不进仓库、不打印。
 
@@ -18,7 +18,7 @@ composition/bootstrap   ─┘
 ```
 
 - `ports/` 只依赖标准库。
-- `units/` 通过端口接口工作，不导入 NoneBot/OneBot。
+- `units/` 通过端口接口工作，不导入 AstrBot/OneBot。
 - `adapters/` 把外部协议翻译为领域调用，或实现出站端口。
 - `composition/bootstrap.py` 是唯一知道具体实现并完成装配的位置。
 - `system/` 本身不加 `__init__.py`；`start_clean.py` 把 `system/` 插入 `sys.path`。
