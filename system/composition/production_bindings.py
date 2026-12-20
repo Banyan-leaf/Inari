@@ -256,16 +256,6 @@ PRODUCTION_BINDINGS: tuple[ProductionBinding, ...] = (
         "composition.runtime",
     ),
     ProductionBinding(
-        "ports.run_studio:RunStudioProvisioningPort",
-        "adapters.driven.run_studio:RunStudioProvisioner",
-        "integrations.astrbot_plugin_inari.main",
-    ),
-    ProductionBinding(
-        "ports.run_studio:RunStudioDeliveryPort",
-        "integrations.astrbot_plugin_inari.main:_AstrBotRunStudioDelivery",
-        "integrations.astrbot_plugin_inari.main",
-    ),
-    ProductionBinding(
         "ports.scheduler:Scheduler",
         "units.SchedulerUnit.service:ChatScheduler",
         "composition.bootstrap",

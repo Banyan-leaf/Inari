@@ -307,29 +307,6 @@ class DawnSysResponsibilityContractTest(unittest.TestCase):
         self.assertIn("class CommandScenarioService", scenario_source)
         self.assertIn("approve_tool_with_resume", scenario_source)
 
-    def test_astrbot_run_studio_logic_is_delegated_to_scenario(self) -> None:
-        """AstrBot integration 只翻译请求与文件发送，不编排授权步骤。"""
-
-        integration_candidates = (
-            SYSTEM_ROOT.parent / "integrations/astrbot_plugin_inari/main.py",
-            Path("/AstrBot/data/plugins/astrbot_plugin_inari/main.py"),
-        )
-        integration_path = next(
-            path for path in integration_candidates if path.is_file()
-        )
-        integration_source = integration_path.read_text(encoding="utf-8")
-        scenario_source = (
-            SYSTEM_ROOT / "verticals/RunStudioScenario/service.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn("RunStudioScenario", integration_source)
-        self.assertIn("_AstrBotRunStudioDelivery", integration_source)
-        self.assertNotIn("parse_command", integration_source)
-        self.assertNotIn("RUN_STUDIO_HELP_TEXT", integration_source)
-        self.assertNotIn(".create_package(", integration_source)
-        self.assertNotIn(".sign_license(", integration_source)
-        self.assertIn("class RunStudioScenario", scenario_source)
-        self.assertIn("await delivery.send_file", scenario_source)
-
     def test_memory_facade_delegates_conversation_usage_and_turn_jobs(self) -> None:
         """Memory façade 不应重新吸收已拆分能力的 SQL。"""
 

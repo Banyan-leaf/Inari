@@ -43,8 +43,6 @@ services:
       - ./system:/app/system:ro
       - ./frontend/console:/app/frontend/console:ro
       - ./docker/shared:/shared
-      - "${RUN_STUDIO_HOST_DIR:-../Run-Studio}:/opt/run-studio"
-      - "${RUN_STUDIO_PRIVATE_KEY_HOST:?set RUN_STUDIO_PRIVATE_KEY_HOST in .env}:/run/secrets/run_studio_private.txt:ro"
     expose:
       - "6199"
     ports:

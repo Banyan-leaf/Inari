@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, MessageChain, filter
-from astrbot.api.message_components import At, File, Plain, Reply
+from astrbot.api.message_components import At, Plain, Reply
 from astrbot.api.star import Context, Star, register
 from quart import Quart
 
@@ -19,7 +21,6 @@ if str(SYSTEM_DIR) not in sys.path:
     sys.path.insert(0, str(SYSTEM_DIR))
 
 from adapters.driven.messaging.callback import CallbackMessenger  # noqa: E402
-from adapters.driven.run_studio import RunStudioProvisioner  # noqa: E402
 from adapters.driving.http.admin import register_admin_routes  # noqa: E402
 from adapters.driving.http.health import register_health_route  # noqa: E402
 from adapters.driving.message_dispatcher import MessageDispatcher  # noqa: E402
@@ -34,8 +35,6 @@ from core.utils.text import (  # noqa: E402
 from ports.memory import MemoryScope  # noqa: E402
 from shared.admin_settings import AdminSettings  # noqa: E402
 from verticals.CommandScenario.service import CommandScenarioService  # noqa: E402
-from ports.run_studio import RunStudioRequest  # noqa: E402
-from verticals.RunStudioScenario.service import RunStudioScenario  # noqa: E402
 
 
 def _extract_sender_fields(raw: object) -> tuple[str | None, str | None]:
@@ -56,32 +55,30 @@ def _extract_sender_fields(raw: object) -> tuple[str | None, str | None]:
     )
 
 
-class _AstrBotRunStudioDelivery:
-    """Translate scenario delivery calls into AstrBot message components."""
+def _load_local_extension() -> Any | None:
+    """Load an optional private package that is excluded from version control."""
 
-    def __init__(self, event: AstrMessageEvent) -> None:
-        self._event = event
-
-    async def send_text(self, user_id: str, text: str) -> None:
-        components = []
-        if self._event.get_group_id():
-            components.append(At(qq=str(user_id)))
-            components.append(Plain(" " + text))
-        else:
-            components.append(Plain(text))
-        await self._event.send(MessageChain(components))
-
-    async def send_file(
-        self,
-        user_id: str,
-        caption: str,
-        file_path: Path,
-        file_name: str,
-    ) -> None:
-        await self.send_text(user_id, caption)
-        await self._event.send(
-            MessageChain([File(name=file_name, file=str(file_path))])
-        )
+    package_dir = Path(__file__).with_name("local_extension")
+    init_file = package_dir / "__init__.py"
+    if not init_file.is_file():
+        return None
+    module_name = "inari_local_extension"
+    spec = importlib.util.spec_from_file_location(
+        module_name,
+        init_file,
+        submodule_search_locations=[str(package_dir)],
+    )
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(module_name, None)
+        raise
+    factory = getattr(module, "create_hook", None)
+    return factory if callable(factory) else None
 
 
 @register(
@@ -102,7 +99,7 @@ class InariPlugin(Star):
         self._http_task: asyncio.Task[None] | None = None
         self._http_shutdown: asyncio.Event | None = None
         self._recents = RecentSentMessages()
-        self._run_studio_scenario: RunStudioScenario | None = None
+        self._local_extension_hook: Any | None = None
         raw_aliases = os.getenv("TEXT_MENTION_ALIASES", "稻荷,白麗月汐")
         self._text_mentions = tuple(
             alias.strip() for alias in raw_aliases.split(",") if alias.strip()
@@ -135,10 +132,14 @@ class InariPlugin(Star):
                 send_to_scope=self._messenger.send_to_scope,
             ),
         )
-        self._run_studio_scenario = RunStudioScenario(
-            RunStudioProvisioner.from_env(),
-            audit=self._application.runtime.audit_service,
-        )
+        try:
+            factory = _load_local_extension()
+            self._local_extension_hook = (
+                factory(self._application) if factory is not None else None
+            )
+        except Exception:  # noqa: BLE001 - optional local extension must not block startup
+            logger.exception("Local extension initialization failed")
+            self._local_extension_hook = None
         self._start_http_server()
         logger.info("Inari core bridge initialized")
 
@@ -301,31 +302,14 @@ class InariPlugin(Star):
         )
 
 
-    async def _maybe_handle_run_studio(
+    async def _maybe_handle_local_extension(
         self,
         event: AstrMessageEvent,
         route: InboundRoute,
     ) -> bool:
-        """Translate a normalized route into the Run Studio use case."""
-
-        if self._run_studio_scenario is None or self._application is None:
+        if self._local_extension_hook is None:
             return False
-        request = RunStudioRequest(
-            user_id=route.user_id,
-            text=route.text,
-            command_prefixes=self._application.settings.command_prefixes,
-            from_self=route.from_self,
-            is_group=route.is_group,
-            mentioned_bot=route.mentioned_bot,
-            reply_to_bot=route.reply_to_bot,
-            display_name=route.display_name,
-            group_card=route.group_card,
-            nickname=route.nickname,
-        )
-        return await self._run_studio_scenario.handle(
-            request,
-            _AstrBotRunStudioDelivery(event),
-        )
+        return bool(await self._local_extension_hook.handle(event, route))
 
     @filter.event_message_type(filter.EventMessageType.ALL, priority=100)
     async def on_message(self, event: AstrMessageEvent) -> None:
@@ -345,7 +329,7 @@ class InariPlugin(Star):
                     event, group_id, sender_id
                 )
             route = self._route_from_event(event, live_sender)
-            if await self._maybe_handle_run_studio(event, route):
+            if await self._maybe_handle_local_extension(event, route):
                 return
             message_id = None
             raw_id = str(getattr(event.message_obj, "message_id", "") or "")

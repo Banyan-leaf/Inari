@@ -39,3 +39,7 @@ node_modules/
 .vscode/
 .idea/
 *.swp
+
+# 私有本地扩展与本地部署覆盖
+integrations/astrbot_plugin_inari/local_extension/
+docker-compose.override.yml

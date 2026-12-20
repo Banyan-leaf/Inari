@@ -5,8 +5,7 @@
     "system/composition",
     "system/units",
     "system/adapters",
-    "system/verticals/CommandScenario/service.py",
-    "system/verticals/RunStudioScenario/service.py"
+    "system/verticals/CommandScenario/service.py"
   ],
   "exclude": [
     "**/__pycache__"

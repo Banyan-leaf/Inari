@@ -26,13 +26,11 @@ flowchart TB
     subgraph DRIVING["Driving Adapters"]
         DISPATCH["MessageDispatcher"]
         ADMINHTTP["Admin HTTP Routes"]
-        DELIVERY["Run Studio Delivery"]
     end
 
     subgraph SCENARIOS["Vertical Scenarios"]
         CHATSC["ChatModule"]
         CMDSC["CommandScenario"]
-        RUNSC["RunStudioScenario"]
     end
 
     subgraph UNITS["Application Units"]
@@ -62,20 +60,16 @@ flowchart TB
         NEOADAPTER["Neo4j Projection"]
         AIADAPTER["DeepSeek / Embedding"]
         MCPADAPTER["HTTP / stdio MCP Clients"]
-        RUNADAPTER["Run Studio Provisioner"]
     end
 
     PLUGIN --> DISPATCH
     PLUGIN --> ADMINHTTP
-    PLUGIN --> DELIVERY
     DISPATCH --> ROUTER
     DISPATCH --> CHATSC
     DISPATCH --> CMDSC
-    DELIVERY --> RUNSC
     CHATSC --> CHAT
     CMDSC --> MEMORY
     CMDSC --> TOOL
-    RUNSC --> RUNADAPTER
     ADMINHTTP --> ADMIN
     CHAT --> CONTEXT
     CHAT --> DIALOG
@@ -93,9 +87,9 @@ flowchart TB
     classDef port fill:#f3e8ff,stroke:#9333ea,color:#111;
     classDef adapter fill:#dcfce7,stroke:#16a34a,color:#111;
     class ROUTER,CONTEXT,DIALOG,TOOLPOLICY,MEMPOLICY core;
-    class CHAT,MEMORY,GRAPH,TOOL,ADMIN,AUDIT,CHATSC,CMDSC,RUNSC unit;
+    class CHAT,MEMORY,GRAPH,TOOL,ADMIN,AUDIT,CHATSC,CMDSC unit;
     class INPORT,OUTPORT port;
-    class DISPATCH,ADMINHTTP,DELIVERY,PGADAPTER,NEOADAPTER,AIADAPTER,MCPADAPTER,RUNADAPTER adapter;
+    class DISPATCH,ADMINHTTP,PGADAPTER,NEOADAPTER,AIADAPTER,MCPADAPTER adapter;
 ```
 
 依赖只允许指向内层抽象：adapter 不向 core 泄漏框架类型，unit 不持有数据库连接，core 不通过 `getattr` 探测可选能力。
@@ -205,7 +199,7 @@ Memory supersession/deactivation/forget 与 relation refresh、graph outbox 重�
 |---|---|
 | Production Pyright | 全部 `system` 生产代码 basic 0/0 |
 | Architecture Pyright | ports/core/composition/全部 units 与 adapters/生产 vertical strict 0/0 |
-| Protocol bindings | 51 个 Protocol 均映射到生产实现并由组合根构造 |
+| Protocol bindings | 49 个 Protocol 均映射到生产实现并由组合根构造 |
 | Adapter calls | driving adapter 的端口调用必须在 Protocol 中声明 |
 | Layer imports | 禁止反向跨层 import |
 | Database boundary | units 禁止导入 asyncpg、持有 pool 或 acquire 连接 |
