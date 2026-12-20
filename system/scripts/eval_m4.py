@@ -116,7 +116,11 @@ async def check_postgres() -> dict:
             "preload_libraries": preload or "",
             "pg_stat_statements": bool(stats_view),
             "pg_stat_statements_rows": stats_rows,
-            "counts": dict(counts),
+            "counts": (
+                {str(key): value for key, value in counts.items()}
+                if counts is not None
+                else {}
+            ),
         }
     finally:
         await pool.close()

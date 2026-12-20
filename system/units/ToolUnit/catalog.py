@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, cast
 
 from units.ToolUnit.metadata import load_tool_overrides, resolve_tool_override
 
@@ -41,7 +41,11 @@ def load_composio_toolkits() -> list[dict[str, Any]]:
         return []
     if not isinstance(data, list):
         return []
-    return [item for item in data if isinstance(item, dict) and item.get("slug")]
+    return [
+        cast(dict[str, Any], item)
+        for item in cast(list[object], data)
+        if isinstance(item, dict) and cast(dict[str, Any], item).get("slug")
+    ]
 
 
 def build_big_tools(

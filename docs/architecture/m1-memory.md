@@ -1,5 +1,8 @@
 # M1 记忆与在线对话架构
 
+> [!warning] 历史里程碑文档
+> 本页保留 M1 记忆系统的阶段设计。当前对话、提示词、repository 与事务链路见 [[current-architecture|Inari 当前生产架构]]。
+
 ## 目标
 
 M1 最终链路：

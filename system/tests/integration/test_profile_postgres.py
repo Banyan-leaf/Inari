@@ -2,7 +2,7 @@
 # Inari · test_profile_postgres
 # 文件：system/tests/integration/test_profile_postgres.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.persistence.postgres_profiles, asyncpg, scripts.migrate, shared.db_settings, unittest, uuid
+# 依赖：adapters.driven.persistence.postgres_profiles, scripts.migrate, tests.integration._test_db, unittest, uuid
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -12,11 +12,9 @@ from __future__ import annotations
 import unittest
 from uuid import uuid4
 
-import asyncpg
-
 from adapters.driven.persistence.postgres_profiles import PostgresProfileRepository
 from scripts.migrate import apply_migrations
-from shared.db_settings import PostgresSettings
+from tests.integration._test_db import create_test_pool
 
 
 # ============================================================================
@@ -30,8 +28,7 @@ class ProfilePostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
         Returns:
             None。
         """
-        settings = PostgresSettings.from_env()
-        self.pool = await asyncpg.create_pool(**settings.connect_kwargs(), min_size=1, max_size=2)
+        self.pool = await create_test_pool(min_size=1, max_size=2)
         async with self.pool.acquire() as conn:
             await apply_migrations(conn, verbose=False)
         self.repo = PostgresProfileRepository(self.pool)

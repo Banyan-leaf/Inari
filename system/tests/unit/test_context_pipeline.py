@@ -246,6 +246,10 @@ def pipeline(**overrides):
         "memory_settings": MemorySettings(),
     }
     values.update(overrides)
+    store = values["store"]
+    if isinstance(store, ScopedStore):
+        values.setdefault("identity_store", store)
+        values.setdefault("cross_scope_store", store)
     return ContextPipeline(**values)
 
 

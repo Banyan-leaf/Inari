@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import time
-from typing import Sequence
+from typing import Any, Sequence, cast
 from uuid import UUID
 
 from ports.llm import LlmClient, LlmMessage, LlmResponse
@@ -32,6 +32,12 @@ ALLOWED_RELATION_TYPES = {
     "KNOWS",
     "LOCATED_IN",
 }
+
+
+def _json_object(value: object) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): item for key, item in cast(dict[object, Any], value).items()}
 
 
 # ============================================================================
@@ -112,7 +118,7 @@ def _alias_list(value: object) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
     aliases: list[str] = []
-    for raw in value[:10]:
+    for raw in cast(list[object], value)[:10]:
         alias = _clean_text(raw)
         if alias and alias not in aliases:
             aliases.append(alias)
@@ -163,9 +169,8 @@ class GraphExtractor:
 
         entities: dict[str, RawGraphEntity] = {}
         if isinstance(raw_entities, list):
-            for raw in raw_entities[:30]:
-                if not isinstance(raw, dict):
-                    continue
+            for raw_value in cast(list[object], raw_entities)[:30]:
+                raw = _json_object(raw_value)
                 key = _clean_text(raw.get("key"), 60)
                 name = _clean_text(raw.get("name"))
                 if not key or not name or key in entities:
@@ -181,11 +186,14 @@ class GraphExtractor:
                     confidence=_clamp(raw.get("confidence"), 0.8),
                 )
 
-        relation_rows = raw_relations if isinstance(raw_relations, list) else []
+        relation_rows = (
+            cast(list[object], raw_relations)
+            if isinstance(raw_relations, list)
+            else []
+        )
         if any(
-            isinstance(row, dict)
-            and (str(row.get("source") or "").strip() == "user"
-                 or str(row.get("target") or "").strip() == "user")
+            (str(_json_object(row).get("source") or "").strip() == "user"
+             or str(_json_object(row).get("target") or "").strip() == "user")
             for row in relation_rows
         ):
             entities.setdefault(
@@ -203,9 +211,8 @@ class GraphExtractor:
         first_memory_id = memories[0].id
         relations: list[RawGraphRelation] = []
         seen: set[tuple[str, str, str, UUID]] = set()
-        for raw in relation_rows[:50]:
-            if not isinstance(raw, dict):
-                continue
+        for raw_value in relation_rows[:50]:
+            raw = _json_object(raw_value)
             source = _clean_text(raw.get("source"), 60)
             target = _clean_text(raw.get("target"), 60)
             if source not in entities or target not in entities or source == target:

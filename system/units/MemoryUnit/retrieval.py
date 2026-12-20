@@ -14,9 +14,11 @@ import logging
 import re
 import unicodedata
 from typing import Sequence
+from uuid import UUID
 
 from ports.memory import (
     HybridMemoryHit,
+    MemoryRecord,
     MemoryScope,
     MemoryStore,
     ScoredMemory,
@@ -137,12 +139,12 @@ def rrf_fuse(
     if top_n <= 0:
         return []
 
-    scores: dict[object, float] = defaultdict(float)
-    sources: dict[object, list[str]] = defaultdict(list)
-    records: dict[object, object] = {}
+    scores: dict[UUID, float] = defaultdict(float)
+    sources: dict[UUID, list[str]] = defaultdict(list)
+    records: dict[UUID, MemoryRecord] = {}
 
     for source_name, items in ranked_lists:
-        seen_in_source: set[object] = set()
+        seen_in_source: set[UUID] = set()
         for rank, item in enumerate(items, start=1):
             memory = item.memory
             if memory.id in seen_in_source:

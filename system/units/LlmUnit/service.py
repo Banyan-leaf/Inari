@@ -15,7 +15,7 @@ import time
 
 from core.dialog.style_guard import STYLE_REWRITE_PROMPT
 from ports.llm import LlmClient, LlmMessage, LlmResponse, LlmToolSpec
-from ports.memory import LlmUsageRecord, MemoryScope, MemoryStore
+from ports.memory import LlmUsageRecord, MemoryScope, UsageLogStore
 from shared.chat_settings import ChatRuntimeSettings
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ class LlmService:
         self,
         *,
         llm: LlmClient,
-        store: MemoryStore,
+        store: UsageLogStore,
         chat_settings: ChatRuntimeSettings,
     ) -> None:
         """初始化实例。"""
@@ -58,13 +58,19 @@ class LlmService:
         last_error_type: str | None = None
         for attempt in range(1, attempts + 1):
             try:
-                kwargs: dict[str, object] = {
-                    "model_role": "chat",
-                    "temperature": self._chat_settings.temperature,
-                }
-                if tools is not None:
-                    kwargs["tools"] = list(tools)
-                response = await self._llm.chat(messages, **kwargs)
+                if tools is None:
+                    response = await self._llm.chat(
+                        messages,
+                        model_role="chat",
+                        temperature=self._chat_settings.temperature,
+                    )
+                else:
+                    response = await self._llm.chat(
+                        messages,
+                        model_role="chat",
+                        temperature=self._chat_settings.temperature,
+                        tools=list(tools),
+                    )
                 latency_ms = int((time.perf_counter() - started) * 1000)
                 return response, latency_ms, None
             except Exception as exc:  # noqa: BLE001 - client errors become fallback reply

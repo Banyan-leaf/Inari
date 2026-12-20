@@ -2,7 +2,7 @@
 # Inari · test_memory_admin
 # 文件：system/tests/integration/test_memory_admin.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.persistence.postgres_memory, asyncpg, ports.memory, ports.memory_admin, scripts.migrate, shared.db_settings, units.MemoryUnit.commands, unittest, uuid
+# 依赖：adapters.driven.persistence.postgres_memory, ports.memory, ports.memory_admin, scripts.migrate, tests.integration._test_db, units.MemoryUnit.commands, unittest, uuid
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -12,14 +12,12 @@ from __future__ import annotations
 import unittest
 from uuid import uuid4
 
-import asyncpg
-
 from adapters.driven.persistence.postgres_memory import PostgresMemoryStore
 from ports.memory import MemoryScope
 from ports.memory_admin import MemoryCommandRequest
 from scripts.migrate import apply_migrations
-from shared.db_settings import PostgresSettings
 from units.MemoryUnit.commands import MemoryCommandService
+from tests.integration._test_db import create_test_pool
 
 
 # ============================================================================
@@ -33,10 +31,7 @@ class MemoryAdminIntegrationTest(unittest.IsolatedAsyncioTestCase):
         Returns:
             None。
         """
-        settings = PostgresSettings.from_env()
-        self.pool = await asyncpg.create_pool(
-            **settings.connect_kwargs(), min_size=1, max_size=2
-        )
+        self.pool = await create_test_pool(min_size=1, max_size=2)
         async with self.pool.acquire() as conn:
             await apply_migrations(conn, verbose=False)
         self.store = PostgresMemoryStore(self.pool)

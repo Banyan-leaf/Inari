@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Sequence
+from typing import Any, LiteralString, Sequence, cast
 from uuid import UUID
 
 from neo4j import AsyncDriver, AsyncGraphDatabase, AsyncSession
@@ -33,7 +33,7 @@ class Neo4jGraphStore:
         )
 
     async def _run(
-        self, session: AsyncSession, query: str, **params: Any
+        self, session: AsyncSession, query: LiteralString, **params: Any
     ) -> None:
         """_run：Neo4j 图记忆投影：只从 PG 真相源同步，不承载一等业务状态的内部辅助操作。
 
@@ -63,7 +63,7 @@ class Neo4jGraphStore:
             None。
         """
         await self._driver.verify_connectivity()
-        queries = (
+        queries: tuple[LiteralString, ...] = (
             "CREATE CONSTRAINT entity_id_unique IF NOT EXISTS "
             "FOR (e:Entity) REQUIRE e.id IS UNIQUE",
             "CREATE CONSTRAINT memory_id_unique IF NOT EXISTS "
@@ -285,7 +285,7 @@ class Neo4jGraphStore:
         """
         async with self._driver.session() as session:
             result = await session.run(
-                query,
+                cast(LiteralString, query),
                 scope=scope_key,
                 seed_ids=[str(entity_id) for entity_id in seed_entity_ids],
                 max_edges=max_edges,

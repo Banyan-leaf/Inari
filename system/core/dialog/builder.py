@@ -90,7 +90,7 @@ class DialogBuilder:
                 continue
             content = message.content
             if is_group and message.role == "user":
-                raw_name = message.metadata.get("display_name") if isinstance(message.metadata, dict) else None
+                raw_name = message.metadata.get("display_name")
                 speaker = clean_display_name(raw_name) if isinstance(raw_name, str) and raw_name.strip() else ""
                 label = f"QQ:{html.escape(str(message.user_id), quote=True)}"
                 if speaker:

@@ -2,7 +2,7 @@
 # Inari · test_admin_repo
 # 文件：system/tests/integration/test_admin_repo.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.persistence.postgres_admin, asyncpg, ports.memory, scripts.migrate, shared.db_settings, unittest, uuid
+# 依赖：adapters.driven.persistence.postgres_admin, ports.memory, scripts.migrate, tests.integration._test_db, unittest, uuid
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -12,12 +12,10 @@ from __future__ import annotations
 import unittest
 from uuid import uuid4
 
-import asyncpg
-
 from adapters.driven.persistence.postgres_admin import PostgresAdminRepository
 from ports.memory import MemoryScope
 from scripts.migrate import apply_migrations
-from shared.db_settings import PostgresSettings
+from tests.integration._test_db import create_test_pool
 
 
 # ============================================================================
@@ -31,9 +29,7 @@ class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         Returns:
             None。
         """
-        self.pool = await asyncpg.create_pool(
-            **PostgresSettings.from_env().connect_kwargs(), min_size=1, max_size=2
-        )
+        self.pool = await create_test_pool(min_size=1, max_size=2)
         async with self.pool.acquire() as conn:
             await apply_migrations(conn, verbose=False)
         self.repo = PostgresAdminRepository(self.pool)
@@ -43,6 +39,7 @@ class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.actor_cleanup = f"test-admin-actor-{uuid4()}"
         self.approval_id = uuid4()
         self.tool_name = f"test-admin-toggle-{uuid4().hex}"
+        self.policy_tool_name = f"test-admin-policy-{uuid4().hex}"
         self.mcp_name = f"test-mcp-{uuid4().hex[:12]}"
 
     async def asyncTearDown(self) -> None:
@@ -73,6 +70,16 @@ class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
             )
             await conn.execute(
                 "DELETE FROM tool_settings WHERE tool_name=$1", self.tool_name
+            )
+            await conn.execute(
+                "DELETE FROM tool_policies WHERE scope_type=$1 AND scope_id=$2 AND tool_name=$3",
+                self.scope.type,
+                self.scope.id,
+                self.policy_tool_name,
+            )
+            await conn.execute(
+                "DELETE FROM config_snapshots WHERE created_by = ANY($1::text[])",
+                [self.actor, self.actor_cleanup],
             )
             await conn.execute(
                 "DELETE FROM mcp_servers WHERE name=$1", self.mcp_name
@@ -187,6 +194,44 @@ class AdminRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.repo.delete_mcp_server(self.mcp_name))
         self.assertFalse(
             any(item["name"] == self.mcp_name for item in await self.repo.list_mcp_server_rows())
+        )
+
+    async def test_tool_policy_and_config_snapshot_facade(self) -> None:
+        await self.repo.upsert_tool_policy(
+            scope_type=self.scope.type,
+            scope_id=self.scope.id,
+            tool_name=self.policy_tool_name,
+            decision="allow",
+            require_approval=True,
+            rate_limit_per_minute=7,
+            actor=self.actor,
+        )
+        policies = await self.repo.list_tool_policies()
+        policy = next(
+            item
+            for item in policies
+            if item["scope_id"] == self.scope.id
+            and item["tool_name"] == self.policy_tool_name
+        )
+        self.assertEqual(policy["decision"], "allow")
+        self.assertTrue(policy["require_approval"])
+
+        snapshot = await self.repo.insert_config_snapshot(
+            version_hash=f"test-{uuid4().hex}",
+            payload={"tools": {self.policy_tool_name: True}},
+            actor=self.actor,
+        )
+        loaded = await self.repo.get_config_snapshot(int(snapshot["id"]))
+        self.assertIsNotNone(loaded)
+        assert loaded is not None
+        self.assertTrue(loaded["payload"]["tools"][self.policy_tool_name])
+        listed = await self.repo.list_config_snapshots(limit=100)
+        self.assertIn(snapshot["id"], {item["id"] for item in listed})
+
+        self.assertTrue(
+            await self.repo.delete_tool_policy(
+                self.scope.type, self.scope.id, self.policy_tool_name
+            )
         )
 
 

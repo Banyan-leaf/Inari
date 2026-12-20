@@ -1,5 +1,8 @@
 # Inari M4 控制台与运维
 
+> [!warning] 历史里程碑文档
+> 本页记录 M4 控制台阶段设计。当前六组 Admin routes、领域服务与 repository 结构见 [[current-architecture|Inari 当前生产架构]]。
+
 ## 目标
 
 - 在容器内部提供受 Token 保护的轻量 Web 控制台，减少终端操作。

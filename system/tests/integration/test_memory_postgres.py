@@ -2,7 +2,7 @@
 # Inari · test_memory_postgres
 # 文件：system/tests/integration/test_memory_postgres.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.persistence.postgres_memory, asyncpg, ports.memory, scripts.migrate, shared.db_settings, shared.memory_settings, units.MemoryUnit.retrieval, unittest, uuid
+# 依赖：adapters.driven.persistence.postgres_memory, ports.memory, scripts.migrate, shared.memory_settings, tests.integration._test_db, units.MemoryUnit.retrieval, unittest, uuid
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -12,14 +12,12 @@ from __future__ import annotations
 import unittest
 from uuid import uuid4
 
-import asyncpg
-
 from adapters.driven.persistence.postgres_memory import PostgresMemoryStore
 from ports.memory import MemoryScope
 from scripts.migrate import apply_migrations
-from shared.db_settings import PostgresSettings
 from shared.memory_settings import MemorySettings
 from units.MemoryUnit.retrieval import HybridMemoryRetriever
+from tests.integration._test_db import create_test_pool
 
 
 # ============================================================================
@@ -33,13 +31,13 @@ class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
         Returns:
             None。
         """
-        settings = PostgresSettings.from_env()
-        self.pool = await asyncpg.create_pool(**settings.connect_kwargs(), min_size=1, max_size=2)
+        self.pool = await create_test_pool(min_size=1, max_size=2)
         async with self.pool.acquire() as conn:
             await apply_migrations(conn, verbose=False)
         self.store = PostgresMemoryStore(self.pool)
         self.scope = MemoryScope("group", f"test-{uuid4()}")
         self.other_scope = MemoryScope("group", f"test-{uuid4()}")
+        self.identity_user_id = f"test-user-{uuid4()}"
 
     async def asyncTearDown(self) -> None:
         """asyncTearDown：实现test_memory_postgres对应逻辑。
@@ -67,7 +65,71 @@ class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 await conn.execute(
                     f"DELETE FROM {table} WHERE scope_id = ANY($1::text[])", scope_ids
                 )
+            await conn.execute(
+                "DELETE FROM user_aliases WHERE subject_user_id = $1",
+                self.identity_user_id,
+            )
         await self.pool.close()
+
+    async def test_identity_aliases_and_cross_scope_history(self) -> None:
+        alias = f"稻荷测试别名{uuid4().hex[:8]}"
+        saved = await self.store.upsert_user_alias(
+            alias=alias,
+            subject_user_id=self.identity_user_id,
+            confidence=0.91,
+        )
+        self.assertEqual(saved["alias"], alias)
+
+        aliases = await self.store.list_user_aliases(
+            subject_user_id=self.identity_user_id
+        )
+        self.assertEqual([row["alias"] for row in aliases], [alias])
+
+        matches = await self.store.resolve_identity_mentions(f"刚才 {alias} 说了什么？")
+        self.assertTrue(
+            any(
+                match.get("subject_user_id") == self.identity_user_id
+                and match.get("alias") == alias
+                for match in matches
+            )
+        )
+
+        current = await self.store.add_message(
+            scope=self.scope,
+            user_id=self.identity_user_id,
+            role="user",
+            content="当前群消息",
+        )
+        other = await self.store.add_message(
+            scope=self.other_scope,
+            user_id=self.identity_user_id,
+            role="user",
+            content="其他群消息",
+        )
+        cross_scope = await self.store.recent_user_messages_excluding_scope(
+            self.identity_user_id, self.scope
+        )
+        self.assertIn(other.id, {message.id for message in cross_scope})
+        self.assertNotIn(current.id, {message.id for message in cross_scope})
+
+        group_history = await self.store.recent_group_messages_for_user(
+            self.identity_user_id
+        )
+        self.assertTrue({current.id, other.id}.issubset({m.id for m in group_history}))
+        scopes = await self.store.list_user_memory_scopes(self.identity_user_id)
+        self.assertTrue({self.scope, self.other_scope}.issubset(set(scopes)))
+
+        self.assertTrue(
+            await self.store.deactivate_user_alias(
+                alias=alias, subject_user_id=self.identity_user_id
+            )
+        )
+        self.assertEqual(
+            await self.store.list_user_aliases(
+                subject_user_id=self.identity_user_id
+            ),
+            [],
+        )
 
     async def test_messages_scope_and_hybrid_search(self) -> None:
         """测试用例：test_messages_scope_and_hybrid_search。"""
@@ -315,6 +377,37 @@ class MemoryPostgresIntegrationTest(unittest.IsolatedAsyncioTestCase):
             embedding_model="fake-1024",
         )
         self.assertIn(memory.id, {hit.memory.id for hit in hits})
+
+    async def test_embedding_reindex_candidates_are_repository_scoped(self) -> None:
+        stale = await self.store.add_memory(
+            scope=self.scope,
+            content="需要重建的向量",
+            embedding=[1.0, 0.0, 0.0],
+            embedding_model="old-model",
+        )
+        current = await self.store.add_memory(
+            scope=self.scope,
+            content="无需重建的向量",
+            embedding=[0.0, 1.0, 0.0],
+            embedding_model="current-model",
+        )
+        await self.store.add_memory(
+            scope=self.other_scope,
+            content="其他作用域",
+            embedding=[1.0, 0.0, 0.0],
+            embedding_model="old-model",
+        )
+
+        candidates = await self.store.list_embedding_reindex_candidates(
+            scope=self.scope,
+            embedding_model="current-model",
+            embedding_dimension=3,
+            force=False,
+            limit=50,
+        )
+
+        self.assertEqual({item.id for item in candidates}, {stale.id})
+        self.assertNotIn(current.id, {item.id for item in candidates})
 
 if __name__ == "__main__":
     unittest.main()

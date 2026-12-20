@@ -11,6 +11,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+from typing import TypedDict
+
+
+class PostgresConnectKwargs(TypedDict):
+    host: str
+    port: int
+    user: str
+    password: str
+    database: str
 
 
 # ============================================================================
@@ -66,11 +75,11 @@ class PostgresSettings:
             database=os.getenv("POSTGRES_DB", "inari"),
         )
 
-    def connect_kwargs(self) -> dict[str, object]:
+    def connect_kwargs(self) -> PostgresConnectKwargs:
         """connect_kwargs：实现PostgreSQL 连接参数，仅从环境变量读取，避免把密码拼进日志或 DSN 输出对应逻辑。
 
         Returns:
-            dict[str, object]。
+            PostgresConnectKwargs。
         """
         return {
             "host": self.host,

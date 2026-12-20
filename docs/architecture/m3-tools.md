@@ -1,5 +1,8 @@
 # Inari M3 工具调用架构
 
+> [!warning] 历史里程碑文档
+> 本页记录 M3 工具阶段设计。当前 Tool/MCP、审批策略和 adapter→port 门禁见 [[current-architecture|Inari 当前生产架构]]。
+
 ## 目标
 
 - 自建 MCP Manager，统一注册、发现、权限过滤、参数校验、执行、审批与审计。

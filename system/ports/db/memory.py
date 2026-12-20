@@ -34,7 +34,7 @@ class MemoryScope:
         """
         if self.type not in ("group", "private"):
             raise ValueError("scope type must be 'group' or 'private'")
-        if not isinstance(self.id, str) or not self.id.strip():
+        if not self.id.strip():
             raise ValueError("scope id must be non-empty")
 
     @classmethod
@@ -96,6 +96,15 @@ class MemoryRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryEmbeddingCandidate:
+    """需要检查或重建向量的最小记忆投影。"""
+
+    id: UUID
+    scope: MemoryScope
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
 class ScoredMemory:
     """ScoredMemory：记忆端口：领域层只依赖这里的数据结构与抽象。"""
     memory: MemoryRecord
@@ -147,8 +156,25 @@ class LlmUsageRecord:
     error_type: str | None = None
 
 
-class MemoryStore(Protocol):
-    """消息与记忆的持久化/检索抽象。所有方法必须带 scope。"""
+class UsageLogStore(Protocol):
+    """Retrieval and LLM observability writes."""
+
+    async def log_retrieval(
+        self,
+        *,
+        scope: MemoryScope,
+        query_text: str,
+        memory_ids: list[UUID],
+        scores: dict[str, Any],
+        injected_tokens: int,
+        request_id: str | None = None,
+    ) -> None: ...
+
+    async def log_llm_usage(self, record: LlmUsageRecord) -> None: ...
+
+
+class ConversationStore(Protocol):
+    """Scoped conversation messages and rolling-summary persistence."""
 
     async def add_message(
         self,
@@ -178,21 +204,59 @@ class MemoryStore(Protocol):
         self, scope: MemoryScope, message_ids: list[int]
     ) -> list[StoredMessage]: ...
 
-    async def add_memory(
+    async def get_summary(self, scope: MemoryScope) -> str | None: ...
+
+    async def get_summary_record(
+        self, scope: MemoryScope
+    ) -> ConversationSummary | None: ...
+
+    async def upsert_summary(
+        self,
+        scope: MemoryScope,
+        content: str,
+        token_count: int | None = None,
+        through_message_id: int | None = None,
+    ) -> None: ...
+
+
+class TurnJobStore(Protocol):
+    """Background turn-job queue and state transitions."""
+
+    async def enqueue_turn_job(
         self,
         *,
         scope: MemoryScope,
-        content: str,
-        kind: str = "fact",
-        subject_user_id: str | None = None,
-        embedding: list[float] | None = None,
-        embedding_model: str | None = None,
-        importance: float = 0.5,
-        confidence: float = 0.5,
-        source_message_ids: list[int] | None = None,
-        metadata: dict[str, Any] | None = None,
-        reasoning_content: str | None = None,
-    ) -> MemoryRecord: ...
+        user_id: str,
+        user_message_id: int,
+        assistant_message_id: int,
+        request_id: str | None = None,
+        max_attempts: int = 3,
+    ) -> int | None: ...
+
+    async def claim_turn_job(self) -> TurnJob | None: ...
+
+    async def mark_turn_job_done(self, job_id: int) -> bool: ...
+
+    async def fail_turn_job(
+        self,
+        job_id: int,
+        error_type: str,
+        retry_delay_seconds: int,
+    ) -> str | None: ...
+
+    async def requeue_processing_jobs(self) -> int: ...
+
+
+class TurnJobProcessingStore(TurnJobStore, Protocol):
+    """Turn queue plus the message lookup needed after a claim."""
+
+    async def get_messages_by_ids(
+        self, scope: MemoryScope, message_ids: list[int]
+    ) -> list[StoredMessage]: ...
+
+
+class MemoryQueryRepository(Protocol):
+    """Scope-safe memory retrieval and maintenance projections."""
 
     async def find_exact_memory(
         self,
@@ -234,6 +298,36 @@ class MemoryStore(Protocol):
         self, scope: MemoryScope, memory_id: UUID
     ) -> MemoryRecord | None: ...
 
+    async def list_embedding_reindex_candidates(
+        self,
+        *,
+        scope: MemoryScope | None,
+        embedding_model: str | None,
+        embedding_dimension: int | None,
+        force: bool,
+        limit: int,
+    ) -> list[MemoryEmbeddingCandidate]: ...
+
+
+class MemoryMutationRepository(Protocol):
+    """Memory creation, maintenance and transactional deactivation writes."""
+
+    async def add_memory(
+        self,
+        *,
+        scope: MemoryScope,
+        content: str,
+        kind: str = "fact",
+        subject_user_id: str | None = None,
+        embedding: list[float] | None = None,
+        embedding_model: str | None = None,
+        importance: float = 0.5,
+        confidence: float = 0.5,
+        source_message_ids: list[int] | None = None,
+        metadata: dict[str, Any] | None = None,
+        reasoning_content: str | None = None,
+    ) -> MemoryRecord: ...
+
     async def update_memory_embedding(
         self,
         scope: MemoryScope,
@@ -253,65 +347,97 @@ class MemoryStore(Protocol):
     ) -> bool: ...
 
     async def supersede_memory(
+        self, scope: MemoryScope, memory_id: UUID, new_memory_id: UUID
+    ) -> bool: ...
+
+    async def update_memory_content(
         self,
         scope: MemoryScope,
         memory_id: UUID,
-        new_memory_id: UUID,
-    ) -> bool: ...
+        content: str,
+        *,
+        embedding: list[float] | None = None,
+        embedding_model: str | None = None,
+        metadata_patch: dict[str, Any] | None = None,
+    ) -> MemoryRecord | None: ...
 
-    async def deactivate_memory(self, scope: MemoryScope, memory_id: UUID) -> bool: ...
+    async def deactivate_memory(
+        self, scope: MemoryScope, memory_id: UUID
+    ) -> bool: ...
 
     async def forget_memories(
         self, scope: MemoryScope, subject_user_id: str | None = None
     ) -> int: ...
 
-    async def get_summary(self, scope: MemoryScope) -> str | None: ...
 
-    async def get_summary_record(
-        self, scope: MemoryScope
-    ) -> ConversationSummary | None: ...
+class MemoryStore(
+    ConversationStore,
+    UsageLogStore,
+    TurnJobStore,
+    MemoryQueryRepository,
+    MemoryMutationRepository,
+    Protocol,
+):
+    """Aggregate memory port; behavior is inherited from capability Protocols."""
+    pass
 
-    async def upsert_summary(
+
+class MemoryMaintenanceRepository(Protocol):
+    """管理命令修改记忆与身份别名时使用的维护端口。"""
+
+    async def get_memory(
+        self, scope: MemoryScope, memory_id: UUID
+    ) -> MemoryRecord | None: ...
+
+    async def update_memory_content(
         self,
         scope: MemoryScope,
+        memory_id: UUID,
         content: str,
-        token_count: int | None = None,
-        through_message_id: int | None = None,
-    ) -> None: ...
+        *,
+        embedding: list[float] | None = None,
+        embedding_model: str | None = None,
+        metadata_patch: dict[str, Any] | None = None,
+    ) -> MemoryRecord | None: ...
 
-    async def log_retrieval(
+    async def update_memory_embedding(
+        self,
+        scope: MemoryScope,
+        memory_id: UUID,
+        embedding: list[float],
+        embedding_model: str,
+    ) -> bool: ...
+
+    async def list_embedding_reindex_candidates(
         self,
         *,
-        scope: MemoryScope,
-        query_text: str,
-        memory_ids: list[UUID],
-        scores: dict[str, Any],
-        injected_tokens: int,
-        request_id: str | None = None,
-    ) -> None: ...
+        scope: MemoryScope | None,
+        embedding_model: str | None,
+        embedding_dimension: int | None,
+        force: bool,
+        limit: int,
+    ) -> list[MemoryEmbeddingCandidate]: ...
 
-    async def log_llm_usage(self, record: LlmUsageRecord) -> None: ...
+    async def deactivate_memory(self, scope: MemoryScope, memory_id: UUID) -> bool: ...
 
-    async def enqueue_turn_job(
+    async def list_user_aliases(
         self,
         *,
-        scope: MemoryScope,
-        user_id: str,
-        user_message_id: int,
-        assistant_message_id: int,
-        request_id: str | None = None,
-        max_attempts: int = 3,
-    ) -> int | None: ...
+        subject_user_id: str | None = None,
+        q: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]: ...
 
-    async def claim_turn_job(self) -> TurnJob | None: ...
+    async def upsert_user_alias(
+        self, *, alias: str, subject_user_id: str, source: str = "manual"
+    ) -> dict[str, Any]: ...
 
-    async def mark_turn_job_done(self, job_id: int) -> bool: ...
+    async def deactivate_user_alias(
+        self, *, alias: str, subject_user_id: str
+    ) -> bool: ...
 
-    async def fail_turn_job(
-        self,
-        job_id: int,
-        error_type: str,
-        retry_delay_seconds: int,
-    ) -> str | None: ...
 
-    async def requeue_processing_jobs(self) -> int: ...
+class MemoryCommandRepository(
+    MemoryStore, MemoryMaintenanceRepository, Protocol
+):
+    """记忆命令兼容聚合端口；由能力端口组合而成。"""

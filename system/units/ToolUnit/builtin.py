@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from ports.memory import MemoryScope, MemoryStore
+from ports.memory import MemoryStore
 from ports.tools import ToolContext, ToolExample, ToolManifest, ToolResult
 
 _NO_ARG_SCHEMA: dict[str, Any] = {

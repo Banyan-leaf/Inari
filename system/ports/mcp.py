@@ -22,7 +22,7 @@ class McpRemoteTool:
     name: str
     description: str
     input_schema: dict[str, Any]
-    annotations: dict[str, Any] = field(default_factory=dict)
+    annotations: dict[str, Any] = field(default_factory=dict[str, Any])
 
 
 class McpClient(Protocol):
@@ -36,6 +36,32 @@ class McpClient(Protocol):
     ) -> tuple[bool, str]: ...
 
     async def close(self) -> None: ...
+
+
+class McpAdminPort(Protocol):
+    """管理台编排 MCP 生命周期时使用的入站端口。"""
+
+    async def reload(self) -> None: ...
+
+    async def servers(self) -> list[dict[str, Any]]: ...
+
+    async def save_server(
+        self, payload: dict[str, Any], actor: str
+    ) -> dict[str, Any]: ...
+
+    async def delete_server(self, name: str, actor: str) -> dict[str, Any]: ...
+
+    async def toggle_server(
+        self, name: str, enabled: bool, actor: str
+    ) -> dict[str, Any]: ...
+
+    async def refresh(self, actor: str) -> dict[str, Any]: ...
+
+    def stable_config(
+        self, servers: list[dict[str, Any]] | None = None
+    ) -> list[dict[str, Any]]: ...
+
+    async def snapshot_db_servers(self) -> list[dict[str, Any]]: ...
 
 
 class McpError(RuntimeError):

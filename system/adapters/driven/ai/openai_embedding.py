@@ -10,11 +10,20 @@
 from __future__ import annotations
 
 import math
+from typing import Any, cast
 
 import httpx
 
 from ports.embedding import EmbeddingError
 from shared.embedding_settings import EmbeddingSettings
+
+JsonObject = dict[str, Any]
+
+
+def _json_object(value: object) -> JsonObject:
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): item for key, item in cast(dict[object, Any], value).items()}
 
 
 # ============================================================================
@@ -29,7 +38,6 @@ class OpenAIEmbeddingProvider:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """初始化实例。"""
-        self._settings = settings
         self.model = settings.model
         self._dimension = settings.dimension
         timeout = settings.timeout_seconds
@@ -78,26 +86,30 @@ class OpenAIEmbeddingProvider:
             ) from exc
 
         try:
-            payload = response.json()
+            payload = _json_object(response.json())
         except ValueError as exc:
             raise EmbeddingError("embedding endpoint returned invalid JSON") from exc
 
-        items = payload.get("data") if isinstance(payload, dict) else None
+        raw_items = payload.get("data")
+        items = cast(list[object], raw_items) if isinstance(raw_items, list) else None
         if not isinstance(items, list) or len(items) != len(texts):
             raise EmbeddingError("embedding count mismatch")
 
         try:
-            ordered = sorted(items, key=lambda item: int(item.get("index", 0)))
+            ordered = sorted(
+                (_json_object(item) for item in items),
+                key=lambda item: int(item.get("index", 0)),
+            )
         except (AttributeError, TypeError, ValueError) as exc:
             raise EmbeddingError("invalid embedding response items") from exc
 
         vectors: list[list[float]] = []
         for item in ordered:
-            raw = item.get("embedding") if isinstance(item, dict) else None
+            raw = item.get("embedding")
             if not isinstance(raw, list) or not raw:
                 raise EmbeddingError("missing embedding vector")
             try:
-                vector = [float(value) for value in raw]
+                vector = [float(cast(Any, value)) for value in cast(list[object], raw)]
             except (TypeError, ValueError) as exc:
                 raise EmbeddingError("invalid embedding vector") from exc
             if any(not math.isfinite(value) for value in vector):

@@ -40,8 +40,8 @@ class FakeScheduler:
         """初始化实例。"""
         self.submissions = []
 
-    def submit(self, action, *, scope, user_id, is_group):
-        """submit：实现test_chat_module对应逻辑。
+    async def run(self, action, *, scope, user_id, is_group):
+        """run：执行并记录一次场景任务。
 
         Args:
             action: 参数。
@@ -49,7 +49,8 @@ class FakeScheduler:
             user_id: QQ 用户 ID。
             is_group: 参数。
         """
-        self.submissions.append((action, scope, user_id, is_group))
+        self.submissions.append((scope, user_id, is_group))
+        return await action()
 
     async def close(self):
         """close：实现test_chat_module对应逻辑。"""
@@ -58,23 +59,17 @@ class FakeScheduler:
 
 class ChatModuleTest(unittest.IsolatedAsyncioTestCase):
     """ChatModuleTest：测试用例集合。"""
-    async def test_submit_runs_responder_and_delivers_reply(self) -> None:
-        """测试用例：test_submit_runs_responder_and_delivers_reply。"""
+    async def test_respond_runs_responder_through_scheduler(self) -> None:
+        """场景通过调度器执行 responder，并返回回复。"""
         responder = FakeResponder()
         scheduler = FakeScheduler()
-        delivered = []
         request = ChatRequest(scope="group:1", user_id="u1", text="你好")
 
-        async def deliver(text: str) -> None:
-            delivered.append(text)
-
         module = ChatModule(responder=responder, scheduler=scheduler)
-        module.submit(request, deliver, is_group=True)
-        self.assertEqual(responder.requests, [])
-        self.assertEqual(scheduler.submissions[0][1:], ("group:1", "u1", True))
-        await scheduler.submissions[0][0]()
+        reply = await module.respond(request, is_group=True)
+        self.assertEqual(scheduler.submissions, [("group:1", "u1", True)])
         self.assertEqual(responder.requests, [request])
-        self.assertEqual(delivered, ["回复"])
+        self.assertEqual(reply, "回复")
 
 
 class PortCompatibilityTest(unittest.TestCase):

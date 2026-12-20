@@ -19,13 +19,12 @@ if str(SYSTEM_DIR) not in sys.path:
     sys.path.insert(0, str(SYSTEM_DIR))
 
 from adapters.driven.messaging.callback import CallbackMessenger  # noqa: E402
-from adapters.driven.run_studio import RunStudioError, RunStudioProvisioner  # noqa: E402
+from adapters.driven.run_studio import RunStudioProvisioner  # noqa: E402
 from adapters.driving.http.admin import register_admin_routes  # noqa: E402
 from adapters.driving.http.health import register_health_route  # noqa: E402
 from adapters.driving.message_dispatcher import MessageDispatcher  # noqa: E402
 from adapters.driving.triggers import RecentSentMessages  # noqa: E402
 from composition.bootstrap import build_application  # noqa: E402
-from core.router.commands import parse_command  # noqa: E402
 from core.router.models import InboundRoute  # noqa: E402
 from core.utils.text import (  # noqa: E402
     display_name_for,
@@ -34,6 +33,9 @@ from core.utils.text import (  # noqa: E402
 )
 from ports.memory import MemoryScope  # noqa: E402
 from shared.admin_settings import AdminSettings  # noqa: E402
+from verticals.CommandScenario.service import CommandScenarioService  # noqa: E402
+from ports.run_studio import RunStudioRequest  # noqa: E402
+from verticals.RunStudioScenario.service import RunStudioScenario  # noqa: E402
 
 
 def _extract_sender_fields(raw: object) -> tuple[str | None, str | None]:
@@ -54,18 +56,32 @@ def _extract_sender_fields(raw: object) -> tuple[str | None, str | None]:
     )
 
 
-RUN_STUDIO_HELP_TEXT = (
-    "Run-Studio 使用规则：\n"
-    "1. /Run-Studio-Get：我会 @你 回复“好的”，用你的 QQ 号作为水印生成专属 Run-Studio 副本"
-    "（文件夹名包含你的群昵称和 QQ 号），压缩成 zip 后 @你 并发送给你。\n"
-    "2. 下载并解压 zip，按里面的《激活说明.txt》启动 Run Studio，在授权激活页复制“请求码/邀请码”。\n"
-    "3. /Run-Studio-Check <邀请码/请求码>：把激活页复制的邀请码/请求码放在命令后面发送。"
-    "我会 @你 回复“好的”，为该 QQ 的专属副本生成 license.json 授权文件，并 @你 发送给你。\n"
-    "4. 打开 license.json 复制全部内容，粘贴到激活页的“授权文件内容”框，点击“导入授权”即可。\n"
-    "注意：先完成 /Run-Studio-Get，再使用 /Run-Studio-Check；邀请码/请求码对应你当前 QQ 的专属副本。"
-    "群聊需要 @稻荷、文本 @稻荷 前缀或引用我的消息触发，私聊直接发送即可。\n"
-    "发送 /Run-Studio-Help 可再次查看本说明。"
-)
+class _AstrBotRunStudioDelivery:
+    """Translate scenario delivery calls into AstrBot message components."""
+
+    def __init__(self, event: AstrMessageEvent) -> None:
+        self._event = event
+
+    async def send_text(self, user_id: str, text: str) -> None:
+        components = []
+        if self._event.get_group_id():
+            components.append(At(qq=str(user_id)))
+            components.append(Plain(" " + text))
+        else:
+            components.append(Plain(text))
+        await self._event.send(MessageChain(components))
+
+    async def send_file(
+        self,
+        user_id: str,
+        caption: str,
+        file_path: Path,
+        file_name: str,
+    ) -> None:
+        await self.send_text(user_id, caption)
+        await self._event.send(
+            MessageChain([File(name=file_name, file=str(file_path))])
+        )
 
 
 @register(
@@ -86,7 +102,7 @@ class InariPlugin(Star):
         self._http_task: asyncio.Task[None] | None = None
         self._http_shutdown: asyncio.Event | None = None
         self._recents = RecentSentMessages()
-        self._run_studio: RunStudioProvisioner | None = None
+        self._run_studio_scenario: RunStudioScenario | None = None
         raw_aliases = os.getenv("TEXT_MENTION_ALIASES", "稻荷,白麗月汐")
         self._text_mentions = tuple(
             alias.strip() for alias in raw_aliases.split(",") if alias.strip()
@@ -101,14 +117,28 @@ class InariPlugin(Star):
             settings=self._application.settings,
             memory_admin=self._application.runtime,
             tool_admin=self._application.runtime,
+            chat_module=self._application.chat_scenario,
             profile_provider=lambda: (
                 self._application.runtime.profile_service
                 if self._application is not None
                 else None
             ),
-            send_to_scope=self._messenger.send_to_scope,
+            command_scenario=CommandScenarioService(
+                responder=self._application.runtime,
+                memory_admin=self._application.runtime,
+                tool_admin=self._application.runtime,
+                profile_provider=lambda: (
+                    self._application.runtime.profile_service
+                    if self._application is not None
+                    else None
+                ),
+                send_to_scope=self._messenger.send_to_scope,
+            ),
         )
-        self._run_studio = RunStudioProvisioner.from_env()
+        self._run_studio_scenario = RunStudioScenario(
+            RunStudioProvisioner.from_env(),
+            audit=self._application.runtime.audit_service,
+        )
         self._start_http_server()
         logger.info("Inari core bridge initialized")
 
@@ -271,104 +301,31 @@ class InariPlugin(Star):
         )
 
 
-    async def _send_with_mention(
-        self, event: AstrMessageEvent, user_id: str, text: str
-    ) -> None:
-        components = []
-        if event.get_group_id():
-            components.append(At(qq=str(user_id)))
-            components.append(Plain(" " + text))
-        else:
-            components.append(Plain(text))
-        await event.send(MessageChain(components))
-
-    async def _send_run_studio_file(
-        self,
-        event: AstrMessageEvent,
-        user_id: str,
-        caption: str,
-        file_path: Path,
-        file_name: str,
-    ) -> None:
-        await self._send_with_mention(event, user_id, caption)
-        await event.send(MessageChain([File(name=file_name, file=str(file_path))]))
-
     async def _maybe_handle_run_studio(
         self,
         event: AstrMessageEvent,
         route: InboundRoute,
     ) -> bool:
-        """处理 /Run-Studio-Help、/Run-Studio-Get 与 /Run-Studio-Check（需要文件发送能力，放在插件层）。"""
+        """Translate a normalized route into the Run Studio use case."""
 
-        if (
-            self._run_studio is None
-            or not self._run_studio.enabled
-            or route.from_self
-            or self._application is None
-        ):
+        if self._run_studio_scenario is None or self._application is None:
             return False
-        if route.is_group and not (route.mentioned_bot or route.reply_to_bot):
-            return False
-        parsed = parse_command(
-            route.text, self._application.settings.command_prefixes
+        request = RunStudioRequest(
+            user_id=route.user_id,
+            text=route.text,
+            command_prefixes=self._application.settings.command_prefixes,
+            from_self=route.from_self,
+            is_group=route.is_group,
+            mentioned_bot=route.mentioned_bot,
+            reply_to_bot=route.reply_to_bot,
+            display_name=route.display_name,
+            group_card=route.group_card,
+            nickname=route.nickname,
         )
-        if not parsed or parsed[0] not in {
-            "run-studio-help",
-            "run-studio-get",
-            "run-studio-check",
-        }:
-            return False
-        command, arguments = parsed
-        request_code = "".join(arguments).strip()
-        if command == "run-studio-help":
-            await self._send_with_mention(
-                event, route.user_id, RUN_STUDIO_HELP_TEXT
-            )
-            return True
-        if command == "run-studio-check" and not request_code:
-            await self._send_with_mention(
-                event, route.user_id, "用法：/Run-Studio-Check <邀请码/请求码>"
-            )
-            return True
-
-        # 先立即回复“好的”，再执行脚本/压缩等耗时操作。
-        await self._send_with_mention(event, route.user_id, "好的")
-        try:
-            if command == "run-studio-get":
-                nickname = (
-                    route.group_card
-                    or route.nickname
-                    or route.display_name
-                    or f"QQ{route.user_id}"
-                )
-                result = await self._run_studio.create_package(
-                    qq=route.user_id, group_nickname=nickname
-                )
-                await self._send_run_studio_file(
-                    event,
-                    route.user_id,
-                    f"Run-Studio 专属文件已生成：{result['zip_name']}",
-                    result["zip_path"],
-                    result["zip_name"],
-                )
-            else:
-                result = await self._run_studio.sign_license(
-                    qq=route.user_id, request_code=request_code
-                )
-                await self._send_run_studio_file(
-                    event,
-                    route.user_id,
-                    "邀请码已验证，这是你的授权文件：",
-                    result["license_path"],
-                    "license.json",
-                )
-        except RunStudioError as exc:
-            logger.warning("Run-Studio command failed: %s", exc)
-            await self._send_with_mention(event, route.user_id, f"处理失败：{exc}")
-        except Exception:  # noqa: BLE001 - never kill the AstrBot event handler
-            logger.exception("Run-Studio command crashed")
-            await self._send_with_mention(event, route.user_id, "处理失败，请稍后再试。")
-        return True
+        return await self._run_studio_scenario.handle(
+            request,
+            _AstrBotRunStudioDelivery(event),
+        )
 
     @filter.event_message_type(filter.EventMessageType.ALL, priority=100)
     async def on_message(self, event: AstrMessageEvent) -> None:

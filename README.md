@@ -35,6 +35,7 @@ Inari 是一个面向 QQ 群聊和私聊的长期记忆型 AI 机器人。它以
 - **Run-Studio 分发**：通过 QQ 命令生成带 QQ 水印的专属副本 zip，并根据邀请码签发 `license.json`。
 - **本地管理台**：记忆编辑、别名管理、工具开关、审批、图谱审核、任务队列、审计和评测报告。
 - **可观测与可恢复**：检索日志、管理审计、后台任务队列、备份恢复脚本、Embedding 重建和图谱重建。
+- **可验证的分层架构**：`core` 保留纯规则，`units` 编排用例，`ports` 显式声明能力，`adapters` 负责 I/O；51 个 Protocol 均有唯一生产实现、组合根装配和自动门禁。
 - **本地优先和最小暴露**：数据库、管理台、SnowLuma 和远程桌面默认只绑定本机回环地址。
 
 ## 系统架构
@@ -48,18 +49,20 @@ SnowLuma（OneBot v11）──反向 WebSocket──▶ AstrBot（aiocqhttp）
                                               ▼
                                    astrbot_plugin_inari
                                               │
-                                              ▼
-                                  Inari Core（system/）
-                    ┌─────────────────────────┼─────────────────────────┐
-                    ▼                         ▼                         ▼
-              ChatUnit                 MemoryUnit / GraphUnit       ToolUnit
-             对话与人格                 记忆、检索、图谱、别名        MCP / Composio
-                    │                         │                         │
-                    ▼                         ▼                         ▼
-             DeepSeek API            PostgreSQL + pgvector       外部 MCP / Composio
-                    　                       │
-                    　                       ▼
-                    　                  Neo4j 图投影
+                 ┌────────────────────┴────────────────────┐
+                 ▼                                         ▼
+      MessageDispatcher                            Admin HTTP / Delivery
+                 │                                         │
+                 ▼                                         ▼
+  ChatModule / CommandScenario                 AdminUnit / RunStudioScenario
+                 └────────────────────┬────────────────────┘
+                                      ▼
+                         Inari Core（system/）
+       Driving Adapters → Verticals → Units → Core / Ports → Driven Adapters
+                                      │
+              ┌───────────────────────┼────────────────────────┐
+              ▼                       ▼                        ▼
+       DeepSeek / Embedding   PostgreSQL + pgvector   Neo4j 图投影 / 外部 MCP
 
 管理台：Quart /admin/api/*（Inari Core 进程内）
 Run-Studio：独立工作区 + provision_recipient.py + SQLite 水印记录
@@ -67,23 +70,38 @@ Run-Studio：独立工作区 + provision_recipient.py + SQLite 水印记录
 
 ### 组件职责
 
+当前分层、生产对象图、提示词链路与持久化事务边界见 [当前生产架构](docs/architecture/current-architecture.md)。该文档中的 Mermaid 图可直接在 Obsidian 查看。
+
 | 组件 | 职责 |
 |---|---|
 | **SnowLuma** | QQ 协议端，负责 QQ 登录、收发消息、远程桌面和 OneBot v11 WebSocket 客户端能力 |
 | **AstrBot** | 平台框架，负责 aiocqhttp 平台适配、插件生命周期和 Dashboard |
 | **astrbot_plugin_inari** | 把 QQ 事件翻译成 Inari `InboundRoute`，并承载 Inari 管理台 HTTP 服务 |
-| **Inari Core** | 与 QQ 框架无关的核心：命令路由、对话、记忆、图谱、工具、审批、管理 API |
+| **Driving Adapters** | 把 QQ 事件、HTTP 请求和 Run-Studio 调用翻译为端口输入，不承载业务规则 |
+| **Vertical Scenarios** | `ChatModule`、`CommandScenario`、`RunStudioScenario` 分别编排聊天、命令和文件分发用例 |
+| **Application Units** | `ChatUnit`、`MemoryUnit`、`GraphUnit`、`ToolUnit`、`AdminUnit` 等负责用例编排、后台处理与恢复，不直接持有数据库连接 |
+| **Core / Ports** | `core` 承担路由、上下文、对话构建、记忆写入策略和工具执行策略；`ports` 定义跨层 Protocol |
+| **Composition** | `bootstrap`、`runtime` 与 `production_bindings` 构造对象图、启动 worker，并由测试验证全部 Protocol 绑定 |
 | **PostgreSQL** | 业务事实源：消息、记忆、向量、摘要、档案、别名、图谱投影、任务和审计 |
 | **Neo4j** | 从 PostgreSQL 图真相源投影出来的实体关系图，用于图检索 |
 | **Run-Studio 分发器** | 调用外部 `provision_recipient.py` 生成用户专属 zip 和授权文件 |
 
+### 架构门禁
+
+- **两层类型门禁**：全部生产代码通过 Pyright basic；`ports`、`core`、`composition`、全部 `units`、`adapters` 与生产 vertical 全量通过 Pyright strict，当前均为 0 errors / 0 warnings。
+- **契约实现闭环**：51 个 Protocol 都有唯一生产实现映射，由组合根构造并自动验证；driving adapter 的端口调用必须由 Protocol 显式声明。
+- **边界守卫**：`units` 禁止导入 asyncpg、持有 pool 或直接 acquire 连接；`core` 禁止用 `getattr` 探测协议外能力；架构测试阻止反向跨层依赖。
+- **HTTP 契约快照**：管理 API 与 `/health` 使用金色响应快照，冻结路由清单、状态码、响应头、JSON 包络、输入校验和服务调用参数。
+- **隔离的集成测试**：测试自动使用独立 `inari_test` 数据库，不依赖也不干扰生产 worker 的回合、图谱抽取与 outbox 队列。
+- **复杂度观测**：`python system/scripts/architecture_metrics.py` 输出复杂度与超长函数 advisory，不以机械阈值阻断构建。
+
 ### 数据流
 
 1. QQ 消息进入 SnowLuma，经 OneBot v11 反向 WebSocket 送到 AstrBot。
-2. `astrbot_plugin_inari` 识别私聊、群聊、@、引用和命令，构造 `InboundRoute`。
-3. Inari Router 决定忽略、普通聊天、记忆命令、审批命令或 Run-Studio 命令。
+2. `astrbot_plugin_inari` 识别私聊、群聊、@、引用和命令，构造 `InboundRoute` 并交给 `MessageDispatcher`。
+3. Inari Router 生成 `RouteDecision`，由 `ChatModule`、`CommandScenario` 或 `RunStudioScenario` 执行对应场景。
 4. 普通聊天执行：最近消息 → 查询改写 → 记忆检索 → 图谱检索 → 身份解析 → 系统提示组装 → DeepSeek 回复。
-5. 回复落库后，后台 worker 异步执行会话摘要和长期记忆抽取。
+5. 回复落库后，后台 worker 异步执行会话摘要和长期记忆抽取；抽取功能可由 `MEMORY_EXTRACTION_ENABLED` 独立关闭。
 6. 新记忆写入后，图谱抽取任务异步生成实体/关系，再投影到 Neo4j。
 7. 管理台和数据库客户端可查询这些数据，并进行审核、修正和重建。
 
@@ -164,6 +182,8 @@ Run-Studio：独立工作区 + provision_recipient.py + SQLite 水印记录
 - 工具风险分为 `read`、`write`、`dangerous`；写工具和危险工具受管理员、审批、确认码、速率限制约束。
 - 工具调用、审批、超时、拒绝和失败会进入审计日志。
 
+在本次架构整编的最终运行验收中，7 个唯一 MCP server 均为 `ok`，共注册 118 个工具：`composio` 3、`secedgar` 16、`context7` 9、`companyenrich` 7、`predictleads` 49、`brightdata` 22、`valyu` 12。工具数量随远端服务更新而变化。
+
 当前默认：
 
 ```env
@@ -217,6 +237,8 @@ Run-Studio SQLite 只保存分发记录，不参与聊天记忆检索。
 - 配置快照、回滚
 - 记忆评测与 M4 验收报告
 
+管理 API 的兼容契约由 `system/tests/contracts/admin_http_v1.json` 金色快照回归测试保护。
+
 管理台支持 URL 自动登录：
 
 ```text
@@ -234,36 +256,47 @@ Inari/
 ├── README.md
 ├── requirements.txt
 ├── .env.example
+├── pyrightconfig.json              # 全架构 strict 门禁
+├── pyrightconfig.production.json   # 全生产代码 basic 门禁
+├── typings/                        # asyncpg / quart / jieba 的第三方类型桩
 ├── integrations/
 │   └── astrbot_plugin_inari/       # AstrBot 插件（QQ 桥接、HTTP 服务）
 ├── system/
-│   ├── ports/                      # 抽象端口
+│   ├── verticals/                  # ChatModule / CommandScenario / RunStudioScenario
 │   ├── units/
 │   │   ├── ChatUnit/               # 对话编排
-│   │   ├── MemoryUnit/             # 记忆检索、抽取、命令
+│   │   ├── MemoryUnit/             # 记忆检索、抽取、写入策略接入、命令
 │   │   ├── GraphUnit/              # 图谱抽取、同步、检索
-│   │   ├── ToolUnit/               # MCP、Composio、工具目录、网关
-│   │   ├── AdminUnit/              # 管理台服务
+│   │   ├── ToolUnit/               # MCP、Composio、执行策略与审批协调
+│   │   ├── AdminUnit/              # 管理台应用服务与兼容 façade
 │   │   ├── AuditUnit/
 │   │   ├── LlmUnit/
 │   │   ├── McpUnit/
+│   │   ├── PermissionUnit/
 │   │   └── ProfileUnit/
-│   ├── core/                       # 路由、上下文、对话构建、工具调用循环
+│   ├── core/                       # 路由、上下文、对话构建、记忆策略、工具执行策略
+│   ├── ports/                      # 入站/出站 Protocol 与能力仓储契约
 │   ├── adapters/
-│   │   ├── driving/                # 消息分发、HTTP 管理台、触发规则
-│   │   └── driven/                 # PostgreSQL/Neo4j/模型/MCP/Run-Studio
-│   ├── composition/                # 应用组装与运行时
+│   │   ├── driving/                # MessageDispatcher、拆分后的 Admin HTTP routes、触发规则
+│   │   └── driven/                 # PostgreSQL 分责 repository、Neo4j、模型、MCP、Run-Studio
+│   ├── composition/                # bootstrap、runtime、production_bindings
+│   ├── shared/                     # 配置、提示词加载和观测设施
 │   ├── config/                     # 提示词、人格、工具元数据、Composio 清单
 │   ├── sql/                        # PostgreSQL 迁移与 Neo4j 脚本
 │   ├── scripts/                    # 迁移、备份、恢复、重建、评测
-│   └── tests/{unit,integration}/   # 单元和集成测试
+│   └── tests/
+│       ├── unit/                   # 单元、架构与契约测试
+│       ├── integration/            # 独立测试库上的 PostgreSQL / 图 / MCP 集成测试
+│       └── contracts/              # Admin HTTP 金色响应快照
 ├── frontend/console/               # 管理台前端
 ├── docker/
 │   ├── astrbot/                    # AstrBot 首次启动配置
 │   ├── snowluma/                   # QQ 登录态和配置持久化
 │   ├── data/                       # 数据库备份与日志
 │   └── shared/                     # 运行期 JSONL、报告、生成物和本地快捷方式
-├── docs/architecture/
+├── docs/
+│   ├── adr/                        # 架构决策记录
+│   └── architecture/               # 当前架构与历史里程碑文档
 └── logs/
 ```
 
@@ -583,15 +616,38 @@ docker compose exec -T astrbot python /app/system/scripts/rebuild_graph_projecti
 docker compose exec -T astrbot python /app/system/scripts/rebuild_graph_projection.py --re-extract
 ```
 
-### 单元测试
+### 单元测试与契约快照
 
 ```bash
-docker run --rm -v "$PWD/system:/app/system:ro" -w /app \
-  -e PYTHONPATH=/app/system inari-astrbot:local \
-  python -m unittest discover -s system/tests/unit -t .
+docker compose exec -T -w /app -e PYTHONPATH=/app/system astrbot \
+  python -m unittest discover -s system/tests/unit -p "test_*.py"
 ```
 
-当前 111 项单元测试通过。集成测试使用独立 `inari_test` 数据库，避免生产 worker 抢占测试任务。
+当前 173 项单元测试通过，包含架构守卫、Protocol 绑定、adapter 契约和 Admin HTTP 金色快照。快照文件为 `system/tests/contracts/admin_http_v1.json`，覆盖全部 33 条 `/admin/api/*` 路由、49 个成功/错误场景以及 `/health`。
+
+### 集成测试
+
+```bash
+docker compose exec -T -w /app -e PYTHONPATH=/app/system astrbot \
+  python -m unittest discover -s system/tests/integration -p "test_*.py"
+```
+
+当前 32 项集成测试通过。测试连接辅助模块默认使用 `TEST_POSTGRES_DB=inari_test`，缺失时自动创建测试库，并在迁移后运行 PostgreSQL、图谱、MCP transport、审批生命周期和后台恢复用例。即使生产 AstrBot worker 正在轮询业务库 `inari`，测试任务也不会被生产 worker 抢占。
+
+### 静态检查与架构度量
+
+在仓库根目录执行：
+
+```bash
+# 全生产代码 basic：0 errors / 0 warnings
+npx --yes pyright -p pyrightconfig.production.json
+
+# 全架构路径 strict：ports/core/composition/units/adapters/生产 vertical
+npx --yes pyright -p pyrightconfig.json
+
+# 复杂度与超长函数 advisory
+python system/scripts/architecture_metrics.py
+```
 
 ### 常用检查
 
@@ -616,6 +672,8 @@ curl http://127.0.0.1:18080/health
 
 当前已完成：
 
+- **架构整编 Phase 0–8**：生产对象图、场景接线、端口契约、胖 Service 拆分、持久化分责、静态门禁与文档收口全部完成
+- **可验证契约**：51 个 Protocol 生产绑定、driving adapter AST 守卫、双层 Pyright 门禁与 Admin HTTP 金色响应快照
 - SnowLuma + AstrBot 技术栈迁移
 - Inari 对话、长期记忆、会话摘要、图谱投影与工具调用
 - 跨私聊/群聊记忆、群共享记忆和近期跨会话上下文
@@ -625,6 +683,7 @@ curl http://127.0.0.1:18080/health
 - 两级 MCP / Composio 工具目录
 - 文件分发和接收者水印记录
 - 本地管理台、审计、备份和评测脚本
+- 独立 `inari_test` 集成测试库与无竞争的后台任务验证链路
 
 后续方向：
 
@@ -635,3 +694,7 @@ curl http://127.0.0.1:18080/health
 - 更多公共 MCP 接入和工具批量审批
 
 更多架构细节见 [docs/architecture](docs/architecture)，配置模板见 [.env.example](.env.example)。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](LICENSE)。

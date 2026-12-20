@@ -11,9 +11,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
-from typing import Sequence
+from typing import Sequence, TypedDict
 
-from ports.context import MemoryRetriever, QueryRewriter, RewrittenQuery
+from ports.context import (
+    ContextBuilder,
+    ContextBundle,
+    CrossScopeContextStore,
+    IdentityMatch,
+    IdentityContextStore,
+    MemoryRetriever,
+    QueryRewriter,
+    RewrittenQuery,
+)
 from ports.embedding import EmbeddingProvider
 from ports.graph import GraphContextProvider
 from ports.memory import (
@@ -29,6 +38,12 @@ from shared.memory_settings import MemorySettings
 logger = logging.getLogger(__name__)
 
 
+class IdentitySummary(TypedDict):
+    aliases: list[str]
+    cards: list[str]
+    nickname: str
+
+
 # ============================================================================
 # 1. 主要实现
 # ============================================================================
@@ -37,7 +52,7 @@ class PreparedContext:
     """PreparedContext：对话上下文管线：最近消息、query rewrite、记忆/图谱检索与预算组装。"""
     history: tuple[StoredMessage, ...]
     rewritten: RewrittenQuery
-    bundle: object
+    bundle: ContextBundle
     graph_block: str
     cross_scope_block: str = ""
     identity_block: str = ""
@@ -49,8 +64,10 @@ class ContextPipeline:
         self,
         *,
         store: MemoryStore,
+        identity_store: IdentityContextStore | None = None,
+        cross_scope_store: CrossScopeContextStore | None = None,
         retriever: MemoryRetriever,
-        context_builder,
+        context_builder: ContextBuilder,
         query_rewriter: QueryRewriter | None,
         embedding_provider: EmbeddingProvider | None,
         graph_service: GraphContextProvider | None,
@@ -59,6 +76,8 @@ class ContextPipeline:
     ) -> None:
         """初始化实例。"""
         self._store = store
+        self._identity_store = identity_store
+        self._cross_scope_store = cross_scope_store
         self._retriever = retriever
         self._context_builder = context_builder
         self._query_rewriter = query_rewriter
@@ -219,12 +238,11 @@ class ContextPipeline:
             )
             return None
 
-    async def _safe_identity_matches(self, text: str) -> list[dict]:
-        get_matches = getattr(self._store, "resolve_identity_mentions", None)
-        if not callable(get_matches):
+    async def _safe_identity_matches(self, text: str) -> list[IdentityMatch]:
+        if self._identity_store is None:
             return []
         try:
-            matches = await get_matches(text)
+            matches = await self._identity_store.resolve_identity_mentions(text)
         except Exception as exc:  # noqa: BLE001 - identity enrichment is best effort
             logger.warning("identity resolution failed: %s", type(exc).__name__)
             return []
@@ -237,7 +255,9 @@ class ContextPipeline:
         return list(matches)
 
     @staticmethod
-    def _expand_query_with_identities(rewritten: RewrittenQuery, matches: list[dict]) -> RewrittenQuery:
+    def _expand_query_with_identities(
+        rewritten: RewrittenQuery, matches: list[IdentityMatch]
+    ) -> RewrittenQuery:
         terms: list[str] = []
         for item in matches:
             for value in (item.get("alias"), item.get("qq_nickname")):
@@ -260,10 +280,10 @@ class ContextPipeline:
         )
 
     @staticmethod
-    def _render_identity_block(matches: list[dict]) -> str:
+    def _render_identity_block(matches: list[IdentityMatch]) -> str:
         if not matches:
             return ""
-        grouped: dict[str, dict[str, object]] = {}
+        grouped: dict[str, IdentitySummary] = {}
         for item in matches:
             subject = str(item.get("subject_user_id") or "").strip()
             if not subject:
@@ -326,11 +346,12 @@ class ContextPipeline:
         )
         if not self._memory_settings.unify_user_scopes:
             return primary
-        get_scopes = getattr(self._store, "list_user_memory_scopes", None)
-        if not callable(get_scopes):
+        if self._cross_scope_store is None:
             return primary
         try:
-            user_scopes = await get_scopes(user_id)
+            user_scopes = await self._cross_scope_store.list_user_memory_scopes(
+                user_id
+            )
         except Exception as exc:  # noqa: BLE001 - cross-scope enrichment is best effort
             logger.warning("user memory scope lookup failed: %s", type(exc).__name__)
             return primary
@@ -387,12 +408,12 @@ class ContextPipeline:
             or self._memory_settings.cross_scope_recent_messages <= 0
         ):
             return ""
-        get_messages = getattr(self._store, "recent_user_messages_excluding_scope", None)
+        store = self._cross_scope_store
         messages: list[StoredMessage] = []
-        if callable(get_messages):
+        if store is not None:
             try:
                 messages.extend(
-                    await get_messages(
+                    await store.recent_user_messages_excluding_scope(
                         user_id,
                         scope,
                         self._memory_settings.cross_scope_recent_messages,
@@ -404,13 +425,10 @@ class ContextPipeline:
             scope.type == "private"
             and self._memory_settings.cross_scope_group_recent_messages > 0
         ):
-            get_group_messages = getattr(
-                self._store, "recent_group_messages_for_user", None
-            )
-            if callable(get_group_messages):
+            if store is not None:
                 try:
                     messages.extend(
-                        await get_group_messages(
+                        await store.recent_group_messages_for_user(
                             user_id,
                             self._memory_settings.cross_scope_group_recent_messages,
                         )

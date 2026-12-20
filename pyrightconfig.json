@@ -1,0 +1,28 @@
+{
+  "include": [
+    "system/ports",
+    "system/core",
+    "system/composition",
+    "system/units",
+    "system/adapters",
+    "system/verticals/CommandScenario/service.py",
+    "system/verticals/RunStudioScenario/service.py"
+  ],
+  "exclude": [
+    "**/__pycache__"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "system",
+      "extraPaths": [
+        "system"
+      ]
+    }
+  ],
+  "stubPath": "typings",
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "strict",
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none",
+  "reportMissingTypeStubs": "none"
+}

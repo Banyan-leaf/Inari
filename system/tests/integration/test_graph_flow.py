@@ -2,7 +2,7 @@
 # Inari · test_graph_flow
 # 文件：system/tests/integration/test_graph_flow.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.graph.neo4j_graph, adapters.driven.persistence.postgres_graph, adapters.driven.persistence.postgres_memory, asyncio, asyncpg, core.context.graph_builder, dataclasses, ports.graph 等
+# 依赖：adapters.driven.graph.neo4j_graph, adapters.driven.persistence.postgres_graph, adapters.driven.persistence.postgres_memory, asyncio, core.context.graph_builder, dataclasses, ports.graph, tests.integration._test_db 等
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -14,8 +14,6 @@ import unittest
 from dataclasses import replace
 from uuid import UUID, uuid4
 
-import asyncpg
-
 from adapters.driven.graph.neo4j_graph import Neo4jGraphStore
 from adapters.driven.persistence.postgres_graph import PostgresGraphRepository
 from adapters.driven.persistence.postgres_memory import PostgresMemoryStore
@@ -23,7 +21,6 @@ from core.context.graph_builder import GraphContextBuilder
 from ports.graph import GraphEntity, GraphRelation, GraphTriple
 from ports.memory import MemoryScope
 from scripts.migrate import apply_migrations
-from shared.db_settings import PostgresSettings
 from shared.graph_settings import GraphSettings
 from shared.neo4j_settings import Neo4jSettings
 from units.GraphUnit.extraction import (
@@ -31,6 +28,7 @@ from units.GraphUnit.extraction import (
     RawGraphEntity,
     RawGraphRelation,
 )
+from tests.integration._test_db import create_test_pool
 from units.GraphUnit.service import GraphService
 
 
@@ -294,10 +292,7 @@ class GraphFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         Returns:
             None。
         """
-        pg = PostgresSettings.from_env()
-        self.pool = await asyncpg.create_pool(
-            **pg.connect_kwargs(), min_size=1, max_size=2
-        )
+        self.pool = await create_test_pool(min_size=1, max_size=2)
         async with self.pool.acquire() as conn:
             await apply_migrations(conn, verbose=False)
         self.store = PostgresMemoryStore(self.pool)

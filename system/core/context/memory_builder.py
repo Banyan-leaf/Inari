@@ -9,11 +9,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Sequence
-from uuid import UUID
 
 from core.utils.tokens import estimate_tokens
+from ports.context import ContextBundle
 from ports.memory import HybridMemoryHit, StoredMessage
 from shared.memory_settings import MemorySettings
 
@@ -53,17 +52,6 @@ def _truncate(text: str, limit: int) -> str:
     if limit <= 1:
         return text[:limit]
     return text[: limit - 1].rstrip() + "…"
-
-
-@dataclass(frozen=True, slots=True)
-class ContextBundle:
-    """ContextBundle：把检索结果渲染成带边界的上下文注入块，并执行 token/字符预算。"""
-    recent_messages: tuple[StoredMessage, ...]
-    memories: tuple[HybridMemoryHit, ...]
-    summary: str | None
-    memory_block: str
-    memory_ids: tuple[UUID, ...]
-    estimated_tokens: int
 
 
 class MemoryContextBuilder:

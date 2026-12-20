@@ -2,7 +2,7 @@
 # Inari · test_chat_flow
 # 文件：system/tests/integration/test_chat_flow.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.persistence.postgres_memory, asyncpg, core.context.memory_builder, json, ports.chat, ports.llm, ports.memory, scripts.migrate, shared.chat_settings, shared.db_settings 等
+# 依赖：adapters.driven.persistence.postgres_memory, core.context.memory_builder, json, ports.chat, ports.llm, ports.memory, scripts.migrate, shared.chat_settings, tests.integration._test_db 等
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -13,8 +13,6 @@ import json
 import unittest
 from uuid import uuid4
 
-import asyncpg
-
 from adapters.driven.persistence.postgres_memory import PostgresMemoryStore
 from core.context.memory_builder import MemoryContextBuilder
 from ports.chat import ChatRequest
@@ -22,12 +20,12 @@ from ports.llm import LlmError, LlmResponse, LlmToolCall
 from ports.memory import MemoryScope
 from scripts.migrate import apply_migrations
 from shared.chat_settings import ChatRuntimeSettings
-from shared.db_settings import PostgresSettings
 from shared.memory_settings import MemorySettings
 from shared.prompts import load_prompt
 from shared.tool_settings import ToolSettings
 from units.ChatUnit.service import ChatService
 from units.ToolUnit.builtin import EchoTextTool
+from tests.integration._test_db import create_test_pool
 from units.ToolUnit.manager import McpManager
 from units.MemoryUnit.extraction import MemoryExtractor
 from units.MemoryUnit.query_rewrite import QueryRewriter
@@ -300,10 +298,7 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         Returns:
             None。
         """
-        settings = PostgresSettings.from_env()
-        self.pool = await asyncpg.create_pool(
-            **settings.connect_kwargs(), min_size=1, max_size=2
-        )
+        self.pool = await create_test_pool(min_size=1, max_size=2)
         async with self.pool.acquire() as conn:
             await apply_migrations(conn, verbose=False)
         self.store = PostgresMemoryStore(self.pool)
@@ -596,6 +591,12 @@ class ChatFlowIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(active), 1)
         self.assertEqual(active[0].content, "用户住在上海")
         self.assertEqual(old.superseded_by, active[0].id)
+        async with self.pool.acquire() as conn:
+            outbox_status = await conn.fetchval(
+                "SELECT status FROM graph_outbox WHERE memory_id = $1",
+                existing.id,
+            )
+        self.assertEqual(outbox_status, "pending")
 
     async def test_extraction_job_retries_then_succeeds(self) -> None:
         """测试用例：test_extraction_job_retries_then_succeeds。"""

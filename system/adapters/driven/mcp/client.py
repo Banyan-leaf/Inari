@@ -12,12 +12,24 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
 from ports.mcp import McpError, McpRemoteTool
 from shared.mcp_settings import McpServerConfig
+
+JsonObject = dict[str, Any]
+
+
+def _json_object(value: object) -> JsonObject:
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): item for key, item in cast(dict[object, Any], value).items()}
+
+
+def _json_list(value: object) -> list[object]:
+    return cast(list[object], value) if isinstance(value, list) else []
 
 # MCP stdio 子进程只继承运行所需的非敏感环境；避免泄露 DB/AI/OneBot/Admin Token。
 _MINIMAL_ENV_KEYS = (
@@ -51,26 +63,25 @@ def _parse_tools(result: object) -> list[McpRemoteTool]:
     """
     if not isinstance(result, dict):
         return []
-    raw_tools = result.get("tools")
-    if not isinstance(raw_tools, list):
-        return []
+    result_object = _json_object(cast(object, result))
+    raw_tools = _json_list(result_object.get("tools"))
     tools: list[McpRemoteTool] = []
-    for raw in raw_tools:
-        if not isinstance(raw, dict):
-            continue
+    for raw_value in raw_tools:
+        raw = _json_object(raw_value)
         name = str(raw.get("name") or "").strip()
         if not name:
             continue
-        schema = raw.get("inputSchema")
-        if not isinstance(schema, dict):
+        schema_value = raw.get("inputSchema")
+        schema: JsonObject = _json_object(schema_value)
+        if not schema:
             schema = {"type": "object", "properties": {}, "additionalProperties": False}
-        annotations = raw.get("annotations")
+        annotations = _json_object(raw.get("annotations"))
         tools.append(
             McpRemoteTool(
                 name=name,
                 description=str(raw.get("description") or ""),
                 input_schema=schema,
-                annotations=annotations if isinstance(annotations, dict) else {},
+                annotations=annotations,
             )
         )
     return tools
@@ -87,18 +98,18 @@ def _parse_call_result(result: object) -> tuple[bool, str]:
     """
     if not isinstance(result, dict):
         return False, "MCP tool returned an invalid result"
-    content = result.get("content")
+    result_object = _json_object(cast(object, result))
+    content = _json_list(result_object.get("content"))
     parts: list[str] = []
-    if isinstance(content, list):
-        for item in content:
-            if not isinstance(item, dict):
-                continue
+    if content:
+        for item_value in content:
+            item = _json_object(item_value)
             if item.get("type") == "text":
                 parts.append(str(item.get("text") or ""))
             else:
                 parts.append(json.dumps(item, ensure_ascii=False))
     text = "\n".join(part for part in parts if part).strip()
-    is_error = bool(result.get("isError"))
+    is_error = bool(result_object.get("isError"))
     if not text:
         text = "MCP tool returned an error" if is_error else "(空结果)"
     return not is_error, text
@@ -181,15 +192,14 @@ class StdioMcpClient:
                 if not line:
                     raise McpError("MCP stdio server closed")
                 try:
-                    message = json.loads(line.decode("utf-8"))
+                    message = _json_object(json.loads(line.decode("utf-8")))
                 except (UnicodeDecodeError, ValueError):
                     continue
-                if not isinstance(message, dict) or message.get("id") != request_id:
+                if message.get("id") != request_id:
                     continue
                 if "error" in message:
                     raise McpError("MCP stdio server returned error")
-                result = message.get("result")
-                return result if isinstance(result, dict) else {}
+                return _json_object(message.get("result"))
 
     async def _notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         """_notify：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。
@@ -291,7 +301,6 @@ class HttpMcpClient:
         """初始化实例。"""
         if not config.url:
             raise McpError("MCP http url is required")
-        self._config = config
         self._url = config.url
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(config.timeout_seconds),
@@ -339,17 +348,19 @@ class HttpMcpClient:
             if "text/event-stream" in content_type:
                 return self._parse_sse(response.text, payload["id"])
             try:
-                data = response.json()
+                data: object = response.json()
             except ValueError as exc:
                 raise McpError("MCP HTTP returned invalid JSON") from exc
             if isinstance(data, list):
-                for item in data:
-                    if isinstance(item, dict) and item.get("id") == payload["id"]:
+                for item_value in cast(list[object], data):
+                    item = _json_object(item_value)
+                    if item.get("id") == payload["id"]:
                         return item
                 raise McpError("MCP HTTP response id mismatch")
-            if not isinstance(data, dict) or data.get("id") != payload["id"]:
+            data_object = _json_object(data)
+            if data_object.get("id") != payload["id"]:
                 raise McpError("MCP HTTP response id mismatch")
-            return data
+            return data_object
 
     @staticmethod
     def _parse_sse(text: str, request_id: object) -> dict[str, Any]:
@@ -369,10 +380,10 @@ class HttpMcpClient:
             if not raw:
                 continue
             try:
-                message = json.loads(raw)
+                message = _json_object(json.loads(raw))
             except ValueError:
                 continue
-            if isinstance(message, dict) and message.get("id") == request_id:
+            if message.get("id") == request_id:
                 return message
         raise McpError("MCP SSE response missing matching JSON-RPC message")
 
@@ -399,8 +410,7 @@ class HttpMcpClient:
             raise McpError("MCP HTTP response missing")
         if "error" in response:
             raise McpError("MCP HTTP server returned error")
-        result = response.get("result")
-        return result if isinstance(result, dict) else {}
+        return _json_object(response.get("result"))
 
     async def _notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         """_notify：MCP 客户端：stdio(newline JSON-RPC) 与 HTTP(JSON / SSE)的内部辅助操作。

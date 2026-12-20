@@ -41,7 +41,7 @@ _SECRET_PARTS = (
 # ============================================================================
 # 1. 主要实现
 # ============================================================================
-def set_request_id(value: str) -> Token:
+def set_request_id(value: str) -> Token[str | None]:
     """set_request_id：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
 
     Args:
@@ -53,7 +53,7 @@ def set_request_id(value: str) -> Token:
     return _request_id.set(value)
 
 
-def reset_request_id(token: Token) -> None:
+def reset_request_id(token: Token[str | None]) -> None:
     """reset_request_id：实现结构化事件日志：JSON Lines，带 request_id，敏感字段自动脱敏对应逻辑。
 
     Args:

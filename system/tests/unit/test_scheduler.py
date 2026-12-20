@@ -35,10 +35,15 @@ class ChatSchedulerTest(unittest.IsolatedAsyncioTestCase):
 
         scheduler = ChatScheduler(debounce_seconds=0.05, cooldown_seconds=0)
         try:
-            scheduler.submit(action("first"), scope="group:1", user_id="u1", is_group=True)
+            first = asyncio.create_task(
+                scheduler.run(action("first"), scope="group:1", user_id="u1", is_group=True)
+            )
             await asyncio.sleep(0.01)
-            scheduler.submit(action("second"), scope="group:1", user_id="u1", is_group=True)
-            await asyncio.sleep(0.12)
+            second = asyncio.create_task(
+                scheduler.run(action("second"), scope="group:1", user_id="u1", is_group=True)
+            )
+            self.assertIsNone(await first)
+            await second
         finally:
             await scheduler.close()
         self.assertEqual(executed, ["second"])
@@ -55,14 +60,13 @@ class ChatSchedulerTest(unittest.IsolatedAsyncioTestCase):
 
         scheduler = ChatScheduler(debounce_seconds=0, cooldown_seconds=0.2)
         try:
-            scheduler.submit(action("first"), scope="private:1", user_id="u1", is_group=False)
-            await asyncio.sleep(0.03)
-            scheduler.submit(action("second"), scope="private:1", user_id="u1", is_group=False)
-            await asyncio.sleep(0.05)
+            await scheduler.run(action("first"), scope="private:1", user_id="u1", is_group=False)
+            self.assertIsNone(
+                await scheduler.run(action("second"), scope="private:1", user_id="u1", is_group=False)
+            )
             self.assertEqual(executed, ["first"])
             await asyncio.sleep(0.2)
-            scheduler.submit(action("third"), scope="private:1", user_id="u1", is_group=False)
-            await asyncio.sleep(0.03)
+            await scheduler.run(action("third"), scope="private:1", user_id="u1", is_group=False)
         finally:
             await scheduler.close()
         self.assertEqual(executed, ["first", "third"])
@@ -90,13 +94,32 @@ class ChatSchedulerTest(unittest.IsolatedAsyncioTestCase):
             group_serialize=True,
         )
         try:
-            scheduler.submit(action("a", 0.05), scope="group:1", user_id="u1", is_group=True)
-            scheduler.submit(action("b", 0.05), scope="group:1", user_id="u2", is_group=True)
-            await asyncio.sleep(0.16)
+            await asyncio.gather(
+                scheduler.run(action("a", 0.05), scope="group:1", user_id="u1", is_group=True),
+                scheduler.run(action("b", 0.05), scope="group:1", user_id="u2", is_group=True),
+            )
         finally:
             await scheduler.close()
         self.assertEqual(max_active, 1)
         self.assertEqual(set(executed), {"a", "b"})
+
+    async def test_action_failure_is_not_reported_as_throttling(self) -> None:
+        """业务异常继续向调用方传播；只有 debounce/cooldown 返回 None。"""
+
+        async def fail() -> str:
+            raise RuntimeError("boom")
+
+        scheduler = ChatScheduler(debounce_seconds=0, cooldown_seconds=0)
+        try:
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                await scheduler.run(
+                    fail,
+                    scope="private:1",
+                    user_id="u1",
+                    is_group=False,
+                )
+        finally:
+            await scheduler.close()
 
     def test_interaction_settings_from_env(self) -> None:
         """测试用例：test_interaction_settings_from_env。"""

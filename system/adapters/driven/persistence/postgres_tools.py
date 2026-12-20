@@ -177,6 +177,8 @@ class PostgresToolRepository:
             bool(request_is_admin),
             confirmation_code,
         )
+        if row is None:
+            raise RuntimeError("tool approval insert did not return a row")
         return _row_to_approval(row)
 
     async def consume_approval(self, approval_id: UUID) -> bool:

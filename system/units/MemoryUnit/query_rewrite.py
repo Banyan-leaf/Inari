@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Sequence
+from typing import Sequence, cast
 
 from ports.context import RewrittenQuery
-from ports.llm import LlmClient, LlmMessage, LlmResponse
+from ports.llm import LlmClient, LlmMessage
 from ports.memory import StoredMessage
 from shared.json_parse import parse_json_object
 
@@ -87,7 +87,7 @@ class QueryRewriter:
         raw_keywords = payload.get("keywords")
         keywords: list[str] = []
         if isinstance(raw_keywords, list):
-            for raw in raw_keywords[:12]:
+            for raw in cast(list[object], raw_keywords)[:12]:
                 term = str(raw).strip()
                 if term and term not in keywords:
                     keywords.append(term)

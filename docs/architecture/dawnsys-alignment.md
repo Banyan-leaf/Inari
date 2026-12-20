@@ -1,5 +1,8 @@
 # DawnSys 对齐规划（Inari）
 
+> [!warning] 历史演进文档
+> 本页记录 DawnSys 对齐阶段的决策与当时验收数字。当前生产对象图、测试门禁和 Mermaid 链路以 [[current-architecture|Inari 当前生产架构]] 为准。
+
 ## 目标
 
 参考 DawnSys 的分层与内核职责，重新规划 Inari：

@@ -14,7 +14,7 @@ from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from jsonschema import Draft202012Validator
 from ports.tools import ToolExample, ToolManifest
@@ -32,6 +32,16 @@ CATEGORY_LABELS: dict[str, str] = {
 }
 
 MAX_TOOL_DESCRIPTION_CHARS = 2000
+
+
+def _json_object(value: object) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): item for key, item in cast(dict[object, Any], value).items()}
+
+
+def _json_list(value: object) -> list[object]:
+    return cast(list[object], value) if isinstance(value, list) else []
 
 
 # ============================================================================
@@ -59,16 +69,14 @@ def load_tool_overrides(path: str | Path | None = None) -> dict[str, dict[str, A
         os.getenv("TOOL_METADATA_PATH", str(default_metadata_path()))
     )
     try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
+        raw = _json_object(json.loads(target.read_text(encoding="utf-8")))
     except FileNotFoundError:
         return {}
     except Exception:
         return {}
-    tools = raw.get("tools") if isinstance(raw, dict) else None
-    if not isinstance(tools, dict):
-        return {}
+    tools = _json_object(raw.get("tools"))
     return {
-        str(name): value
+        name: _json_object(cast(object, value))
         for name, value in tools.items()
         if isinstance(value, dict)
     }
@@ -112,9 +120,8 @@ def parse_examples(raw: object) -> tuple[ToolExample, ...]:
     if not isinstance(raw, list):
         return ()
     examples: list[ToolExample] = []
-    for item in raw[:5]:
-        if not isinstance(item, dict):
-            continue
+    for item_value in cast(list[object], raw)[:5]:
+        item = _json_object(item_value)
         request = str(item.get("request") or "").strip()
         if not request:
             continue
@@ -122,7 +129,7 @@ def parse_examples(raw: object) -> tuple[ToolExample, ...]:
         examples.append(
             ToolExample(
                 request=request,
-                arguments=arguments if isinstance(arguments, dict) else {},
+                arguments=_json_object(arguments),
             )
         )
     return tuple(examples)
@@ -149,17 +156,19 @@ def apply_tool_override(manifest: ToolManifest, override: dict[str, Any]) -> Too
     if "tags" in override and isinstance(override["tags"], list):
         values["tags"] = tuple(
             dict.fromkeys(
-                str(tag).strip() for tag in override["tags"] if str(tag).strip()
+                str(tag).strip()
+                for tag in _json_list(cast(object, override["tags"]))
+                if str(tag).strip()
             )
         )
     if "examples" in override:
         values["examples"] = parse_examples(override["examples"])
     parameter_schemas = override.get("parameter_schemas")
     if isinstance(parameter_schemas, dict) and parameter_schemas:
-        parameters = dict(manifest.parameters) if isinstance(manifest.parameters, dict) else {}
+        parameters = dict(manifest.parameters)
         properties = parameters.get("properties")
-        merged_properties = dict(properties) if isinstance(properties, dict) else {}
-        for name, schema in parameter_schemas.items():
+        merged_properties = _json_object(properties)
+        for name, schema in _json_object(cast(object, parameter_schemas)).items():
             if isinstance(schema, dict):
                 merged_properties[str(name)] = schema
         parameters["properties"] = merged_properties
@@ -180,14 +189,13 @@ def format_tool_description(manifest: ToolManifest) -> str:
     if manifest.when_not_to_use.strip():
         lines.append(f"不适用场景：{manifest.when_not_to_use.strip()}")
 
-    parameters = manifest.parameters if isinstance(manifest.parameters, dict) else {}
+    parameters = manifest.parameters
     properties = parameters.get("properties")
     if isinstance(properties, dict) and properties:
-        required = set(parameters.get("required") or [])
+        required = {str(item) for item in _json_list(parameters.get("required"))}
         lines.append("参数说明：")
-        for name, schema in properties.items():
-            if not isinstance(schema, dict):
-                continue
+        for name, schema_value in _json_object(cast(object, properties)).items():
+            schema = _json_object(schema_value)
             kind = str(schema.get("type") or "any")
             detail = str(schema.get("description") or "未提供字段说明").strip()
             flag = "必填" if name in required else "可选"
@@ -197,7 +205,7 @@ def format_tool_description(manifest: ToolManifest) -> str:
     if manifest.returns.strip():
         lines.append(f"返回：{manifest.returns.strip()}")
     if manifest.examples:
-        example_lines = []
+        example_lines: list[str] = []
         for example in manifest.examples[:3]:
             args = json.dumps(example.arguments, ensure_ascii=False, separators=(",", ":"))
             example_lines.append(f"- 用户：{example.request}；参数：{args}")
@@ -227,14 +235,13 @@ def metadata_warnings(manifest: ToolManifest) -> list[str]:
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"invalid_parameters_schema:{type(exc).__name__}")
         return warnings
-    parameters = manifest.parameters if isinstance(manifest.parameters, dict) else {}
+    parameters = manifest.parameters
     properties = parameters.get("properties")
     if isinstance(properties, dict) and properties:
         missing = [
             str(name)
-            for name, schema in properties.items()
-            if not isinstance(schema, dict)
-            or not str(schema.get("description") or "").strip()
+            for name, schema_value in _json_object(cast(object, properties)).items()
+            if not str(_json_object(schema_value).get("description") or "").strip()
         ]
         if missing:
             warnings.append("missing_parameter_description:" + ",".join(missing[:5]))

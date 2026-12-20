@@ -2,7 +2,7 @@
 # Inari · test_tools_postgres
 # 文件：system/tests/integration/test_tools_postgres.py
 # 版本：随 Inari 仓库统一管理
-# 依赖：adapters.driven.persistence.postgres_tools, asyncpg, ports.memory, ports.tools, scripts.migrate, shared.db_settings, shared.tool_settings, units.ToolUnit.manager, unittest, uuid
+# 依赖：adapters.driven.persistence.postgres_tools, ports.memory, ports.tools, scripts.migrate, shared.tool_settings, tests.integration._test_db, units.ToolUnit.manager, unittest, uuid
 # 联动：无直接导入方
 # 层级：Test — 单元/集成测试
 
@@ -12,15 +12,13 @@ from __future__ import annotations
 import unittest
 from uuid import uuid4
 
-import asyncpg
-
 from adapters.driven.persistence.postgres_tools import PostgresToolRepository
 from ports.memory import MemoryScope
 from ports.tools import ToolContext, ToolManifest, ToolResult
 from scripts.migrate import apply_migrations
-from shared.db_settings import PostgresSettings
 from shared.tool_settings import ToolSettings
 from units.ToolUnit.manager import McpManager
+from tests.integration._test_db import create_test_pool
 
 
 # ============================================================================
@@ -62,9 +60,7 @@ class ToolRepositoryIntegrationTest(unittest.IsolatedAsyncioTestCase):
         Returns:
             None。
         """
-        pool = await asyncpg.create_pool(
-            **PostgresSettings.from_env().connect_kwargs(), min_size=1, max_size=2
-        )
+        pool = await create_test_pool(min_size=1, max_size=2)
         self.pool = pool
         async with self.pool.acquire() as conn:
             await apply_migrations(conn, verbose=False)

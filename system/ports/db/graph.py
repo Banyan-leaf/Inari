@@ -79,7 +79,7 @@ class GraphEntityCandidate:
     entity_type: str
     name: str
     aliases: tuple[str, ...] = ()
-    properties: dict[str, Any] = field(default_factory=dict)
+    properties: dict[str, Any] = field(default_factory=dict[str, Any])
     confidence: float = 0.8
     match_aliases: bool = True
 
@@ -135,8 +135,43 @@ class GraphOutboxJob:
     max_attempts: int
 
 
-class GraphRepository(Protocol):
-    """GraphRepository：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象的端口/协议接口。"""
+class GraphQueryRepository(Protocol):
+    """Read-only PostgreSQL graph truth-source capabilities."""
+
+    async def list_entities(
+        self, scope: MemoryScope, limit: int = 100
+    ) -> list[GraphEntity]: ...
+
+    async def list_relations(
+        self,
+        scope: MemoryScope,
+        limit: int = 100,
+        include_inactive: bool = False,
+    ) -> list[GraphRelation]: ...
+
+    async def list_pending_relations(
+        self, limit: int = 50
+    ) -> list[dict[str, Any]]: ...
+
+    async def get_memory_graph_data(
+        self, scope: MemoryScope, memory_id: UUID
+    ) -> MemoryGraphData: ...
+
+    async def search_seed_entities(
+        self,
+        scope: MemoryScope,
+        user_id: str,
+        terms: Sequence[str],
+        limit: int = 5,
+        *,
+        subject_user_id: str | None = None,
+        include_shared: bool = True,
+    ) -> list[UUID]: ...
+
+
+class GraphExtractJobRepository(Protocol):
+    """Graph extraction job queue and state transitions."""
+
     async def memory_ids_without_outbox(
         self, scope: MemoryScope, memory_ids: Sequence[UUID]
     ) -> list[UUID]: ...
@@ -161,7 +196,25 @@ class GraphRepository(Protocol):
 
     async def requeue_graph_extract_processing(self) -> int: ...
 
+
+class GraphOutboxRepository(Protocol):
+    """Graph projection outbox queue and state transitions."""
+
     async def requeue_failed_graph_outbox(self) -> int: ...
+
+    async def claim_graph_outbox(self) -> GraphOutboxJob | None: ...
+
+    async def mark_graph_outbox_done(self, job_id: int) -> bool: ...
+
+    async def fail_graph_outbox(
+        self, job_id: int, error_type: str, retry_delay_seconds: int
+    ) -> str | None: ...
+
+    async def requeue_graph_outbox_processing(self) -> int: ...
+
+
+class GraphWriteRepository(Protocol):
+    """Transactional graph save, reset and relation-review capabilities."""
 
     async def save_graph(
         self,
@@ -174,37 +227,28 @@ class GraphRepository(Protocol):
         subject_user_id: str | None = None,
     ) -> None: ...
 
-    async def list_pending_relations(self, limit: int = 50) -> list[dict]: ...
-
     async def review_relation(
         self, relation_id: UUID, *, approve: bool, reviewer: str
     ) -> bool: ...
 
-    async def claim_graph_outbox(self) -> GraphOutboxJob | None: ...
-
-    async def get_memory_graph_data(
-        self, scope: MemoryScope, memory_id: UUID
-    ) -> MemoryGraphData: ...
-
-    async def mark_graph_outbox_done(self, job_id: int) -> bool: ...
-
-    async def fail_graph_outbox(
-        self, job_id: int, error_type: str, retry_delay_seconds: int
-    ) -> str | None: ...
-
-    async def requeue_graph_outbox_processing(self) -> int: ...
-
-    async def search_seed_entities(
+    async def reset_memory_graph(
         self,
         scope: MemoryScope,
-        user_id: str,
-        terms: Sequence[str],
-        limit: int = 5,
+        memory_id: UUID,
         *,
-        subject_user_id: str | None = None,
-        include_shared: bool = True,
-    ) -> list[UUID]: ...
+        max_attempts: int | None = None,
+    ) -> bool: ...
 
+
+class GraphRepository(
+    GraphQueryRepository,
+    GraphExtractJobRepository,
+    GraphOutboxRepository,
+    GraphWriteRepository,
+    Protocol,
+):
+    """GraphRepository：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象的端口/协议接口。"""
+    pass
 
 class GraphStore(Protocol):
     """GraphStore：M2 图谱端口：PG 真相源、Neo4j 投影与图上下文的抽象的端口/协议接口。"""
@@ -255,3 +299,34 @@ class GraphContextProvider(Protocol):
         memories: Sequence[MemoryRecord],
         request_id: str | None = None,
     ) -> None: ...
+
+
+class GraphMaintenancePort(Protocol):
+    """记忆命令触发图谱维护时使用的最小端口。"""
+
+    async def enqueue_memories(
+        self,
+        *,
+        scope: MemoryScope,
+        user_id: str,
+        memories: Sequence[MemoryRecord],
+        request_id: str | None = None,
+    ) -> None: ...
+
+    async def rebuild_memory(self, scope: MemoryScope, memory_id: UUID) -> bool: ...
+
+
+class GraphMaintenanceRepository(Protocol):
+    """管理台维护图谱真相源时依赖的 repository 能力。"""
+
+    async def reset_memory_graph(
+        self, scope: MemoryScope, memory_id: UUID, *, max_attempts: int = 5
+    ) -> bool: ...
+
+    async def list_pending_relations(
+        self, limit: int = 50
+    ) -> list[dict[str, Any]]: ...
+
+    async def review_relation(
+        self, relation_id: UUID, *, approve: bool, reviewer: str
+    ) -> bool: ...

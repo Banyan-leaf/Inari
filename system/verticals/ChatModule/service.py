@@ -9,8 +9,6 @@
 
 from __future__ import annotations
 
-from typing import Awaitable, Callable
-
 from ports.chat import ChatRequest, ChatResponder
 from ports.scheduler import Scheduler
 
@@ -25,29 +23,23 @@ class ChatModule:
         self._responder = responder
         self._scheduler = scheduler
 
-    def submit(
+    async def respond(
         self,
         request: ChatRequest,
-        deliver: Callable[[str], Awaitable[None]],
         *,
         is_group: bool,
-    ) -> None:
-        """submit：实现对话场景垂直模块：把 ChatRequest 交给调度器并回送回复对应逻辑。
+    ) -> str | None:
+        """经调度器执行一次对话；被 debounce/cooldown 丢弃时返回 None。
 
         Args:
             request: 标准化请求对象。（ChatRequest）
-            deliver: 参数。（Callable[[str], Awaitable[None]]）
             is_group: 参数。（bool）
 
         Returns:
-            None。
+            回复文本；未执行时返回 None。
         """
-        async def run() -> None:
-            reply = await self._responder.respond(request)
-            await deliver(reply)
-
-        self._scheduler.submit(
-            run,
+        return await self._scheduler.run(
+            lambda: self._responder.respond(request),
             scope=request.scope,
             user_id=request.user_id,
             is_group=is_group,

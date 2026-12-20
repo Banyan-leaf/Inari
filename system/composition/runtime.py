@@ -27,10 +27,23 @@ from adapters.driven.persistence.postgres_memory import PostgresMemoryStore
 from adapters.driven.persistence.postgres_tools import PostgresToolRepository
 from core.context.graph_builder import GraphContextBuilder
 from core.context.memory_builder import MemoryContextBuilder
+from ports.admin_repository import (
+    AdminRepositoryPort,
+    AuditRepository,
+    McpRegistryRepository,
+)
 from ports.chat import ChatRequest, ChatResponder
-from ports.memory import MemoryScope
+from ports.context import ChatContextStore
+from ports.graph import GraphMaintenancePort, GraphMaintenanceRepository
+from ports.mcp import McpAdminPort
+from ports.memory import MemoryCommandRepository
 from ports.memory_admin import MemoryCommandRequest
-from ports.tools import ToolApprovalDecision
+from ports.messaging import Messaging
+from ports.tools import (
+    ToolApprovalDecision,
+    ToolGatewayPort,
+    ToolRegistryAdminPort,
+)
 from shared.admin_settings import AdminSettings
 from shared.chat_settings import ChatRuntimeSettings
 from shared.db_settings import PostgresSettings
@@ -38,12 +51,16 @@ from shared.embedding_settings import EmbeddingSettings
 from shared.graph_settings import GraphSettings
 from shared.llm_settings import DeepSeekSettings
 from shared.mcp_settings import (
+    McpServerConfig,
     McpSettings,
 )
 from shared.memory_settings import MemorySettings
 from shared.neo4j_settings import Neo4jSettings
 from shared.tool_settings import ToolSettings
+from units.ChatUnit.reply_post_processor import ReplyPostProcessor
 from units.ChatUnit.service import ChatService
+from units.ChatUnit.tool_loop_coordinator import ToolLoopCoordinator
+from units.ChatUnit.turn_persistence import TurnPersistenceService
 from units.GraphUnit.extraction import GraphExtractor
 from units.GraphUnit.service import GraphService
 from units.ToolUnit.builtin import CountMemoriesTool, CurrentTimeTool, EchoTextTool
@@ -87,7 +104,7 @@ class InariRuntime:
         rewrite_prompt: str,
         summary_prompt: str,
         graph_prompt: str,
-        messenger: object | None = None,
+        messenger: Messaging | None = None,
     ) -> None:
         """初始化实例。"""
         self._placeholder = placeholder
@@ -114,14 +131,12 @@ class InariRuntime:
         self._pool: asyncpg.Pool | None = None
         self._chat_service: ChatService | None = None
         self._graph_service: GraphService | None = None
-        self._graph_repository: PostgresGraphRepository | None = None
         self._tool_manager: McpManager | None = None
         self._mcp_unit: McpUnit | None = None
         self._memory_commands: MemoryCommandService | None = None
-        self._admin_repository: PostgresAdminRepository | None = None
         self._admin_service: AdminService | None = None
         self._profile_service: ProfileService | None = None
-        self._memory_store: PostgresMemoryStore | None = None
+        self._audit_service: AuditService | None = None
         self._worker_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
@@ -162,8 +177,15 @@ class InariRuntime:
 
         store = PostgresMemoryStore(pool)
         admin_repository = PostgresAdminRepository(pool)
+        chat_context_store: ChatContextStore = store
+        memory_command_repository: MemoryCommandRepository = store
+        admin_repository_port: AdminRepositoryPort = admin_repository
+        audit_repository_port: AuditRepository = admin_repository
+        mcp_registry_port: McpRegistryRepository = admin_repository
         graph_service: GraphService | None = None
         graph_repository: PostgresGraphRepository | None = None
+        graph_maintenance_port: GraphMaintenancePort | None = None
+        graph_repository_port: GraphMaintenanceRepository | None = None
         if self._graph_settings.enabled and self._neo4j_settings is not None:
             graph_store = Neo4jGraphStore(self._neo4j_settings)
             graph_repository = PostgresGraphRepository(
@@ -178,6 +200,8 @@ class InariRuntime:
                 context_builder=GraphContextBuilder(),
                 settings=self._graph_settings,
             )
+            graph_maintenance_port = graph_service
+            graph_repository_port = graph_repository
             try:
                 await graph_service.ensure_ready()
                 requeued_graph = await graph_repository.requeue_graph_outbox_processing()
@@ -197,24 +221,27 @@ class InariRuntime:
             store=PostgresToolRepository(pool),
             settings=self._tool_settings,
         )
+        tool_gateway_port: ToolGatewayPort = tool_manager
+        tool_registry_port: ToolRegistryAdminPort = tool_manager
         if self._tool_settings.enabled:
             tool_manager.register(CurrentTimeTool())
             tool_manager.register(EchoTextTool())
             tool_manager.register(CountMemoriesTool(store))
             if self._tool_settings.two_level_enabled:
-                tool_manager.register(SelectToolsTool(tool_manager))
-                tool_manager.register(CallToolTool(tool_manager))
+                tool_manager.register(SelectToolsTool(tool_gateway_port))
+                tool_manager.register(CallToolTool(tool_gateway_port))
 
-        def mcp_client_factory(server):
+        def mcp_client_factory(server: McpServerConfig):
             return StdioMcpClient(server) if server.transport == "stdio" else HttpMcpClient(server)
 
         mcp_unit = McpUnit(
-            tool_manager=tool_manager,
-            admin_repository=admin_repository,
+            tool_manager=tool_registry_port,
+            admin_repository=mcp_registry_port,
             mcp_settings=self._mcp_settings,
             tool_settings=self._tool_settings,
             client_factory=mcp_client_factory,
         )
+        mcp_admin_port: McpAdminPort = mcp_unit
         try:
             await mcp_unit.startup()
         except Exception:
@@ -241,9 +268,22 @@ class InariRuntime:
             else None
         )
         llm_unit = LlmService(llm=llm, store=store, chat_settings=self._chat_settings)
+        reply_post_processor = ReplyPostProcessor(
+            llm_unit=llm_unit,
+            chat_settings=self._chat_settings,
+        )
+        turn_persistence = TurnPersistenceService(
+            store=store,
+            chat_settings=self._chat_settings,
+        )
+        tool_loop_coordinator = ToolLoopCoordinator(
+            tool_manager=tool_manager,
+            tool_settings=self._tool_settings,
+            llm_unit=llm_unit,
+        )
         chat_service = ChatService(
             llm=llm,
-            store=store,
+            store=chat_context_store,
             retriever=retriever,
             context_builder=context_builder,
             extractor=extractor,
@@ -257,6 +297,9 @@ class InariRuntime:
             tool_manager=tool_manager,
             tool_settings=self._tool_settings,
             llm_unit=llm_unit,
+            reply_post_processor=reply_post_processor,
+            turn_persistence=turn_persistence,
+            tool_loop_coordinator=tool_loop_coordinator,
         )
 
         try:
@@ -273,27 +316,24 @@ class InariRuntime:
         self._pool = pool
         self._chat_service = chat_service
         self._graph_service = graph_service
-        self._graph_repository = graph_repository
         self._tool_manager = tool_manager
         self._mcp_unit = mcp_unit
-        self._admin_repository = admin_repository
-        self._memory_store = store
         self._responder = chat_service
         self._profile_service = ProfileService(PostgresProfileRepository(pool))
-        audit_service = AuditService(admin_repository=admin_repository)
+        audit_service = AuditService(admin_repository=audit_repository_port)
+        self._audit_service = audit_service
         self._memory_commands = MemoryCommandService(
-            store,
+            memory_command_repository,
             embedding_provider=embedding_provider,
-            graph_service=graph_service,
+            graph_service=graph_maintenance_port,
             audit_service=audit_service,
         )
         self._admin_service = AdminService(
-            pool=pool,
-            memory_store=store,
-            admin_repository=admin_repository,
-            tool_manager=tool_manager,
-            mcp_unit=mcp_unit,
-            graph_repository=graph_repository,
+            memory_store=memory_command_repository,
+            admin_repository=admin_repository_port,
+            tool_manager=tool_registry_port,
+            mcp_unit=mcp_admin_port,
+            graph_repository=graph_repository_port,
             graph_enabled=graph_service is not None,
             embedding_provider=embedding_provider,
             embedding_settings=self._embedding_settings,
@@ -381,13 +421,11 @@ class InariRuntime:
             self._mcp_unit = None
         self._admin_service = None
         self._profile_service = None
+        self._audit_service = None
         self._tool_manager = None
-        self._admin_repository = None
-        self._memory_store = None
         if self._graph_service is not None:
             await self._graph_service.aclose()
             self._graph_service = None
-        self._graph_repository = None
         if self._embedding_provider is not None:
             await self._embedding_provider.aclose()
             self._embedding_provider = None
@@ -607,3 +645,8 @@ class InariRuntime:
             AdminService | None。
         """
         return self._admin_service
+
+    @property
+    def audit_service(self) -> AuditService | None:
+        """Return the live audit service after runtime startup."""
+        return self._audit_service

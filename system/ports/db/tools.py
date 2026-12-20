@@ -28,7 +28,7 @@ ToolRisk = Literal["read", "write", "dangerous"]
 class ToolExample:
     """ToolExample：M3 工具端口：注册、执行、审批与审计抽象。"""
     request: str
-    arguments: dict[str, Any] = field(default_factory=dict)
+    arguments: dict[str, Any] = field(default_factory=dict[str, Any])
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +167,10 @@ class ToolApprovalDecision:
 
 class ToolManager(Protocol):
     """ToolManager：M3 工具端口：注册、执行、审批与审计抽象的端口/协议接口。"""
+    def tool_catalog(
+        self, *, scope: MemoryScope, is_admin: bool, user_id: str | None = None
+    ) -> str: ...
+
     def list_tool_specs(
         self,
         *,
@@ -190,6 +194,49 @@ class ToolManager(Protocol):
     ) -> ToolResult: ...
 
     def format_tool_result(self, tool_name: str, result: ToolResult) -> str: ...
+
+
+class ToolRegistryAdminPort(Protocol):
+    """MCP 生命周期和管理台所需的工具注册表能力。"""
+
+    def register(self, tool: Tool) -> None: ...
+
+    def get_tool(self, name: str) -> Tool | None: ...
+
+    def remove_tools_by_source(self, source: str) -> list[str]: ...
+
+    def mcp_unhealthy_servers(self) -> set[str]: ...
+
+    def reset_mcp_circuits(self) -> None: ...
+
+    def set_tool_enabled(self, name: str, enabled: bool) -> None: ...
+
+    def set_tool_policies(self, policies: list[dict[str, Any]]) -> None: ...
+
+    def reset_tool_overrides(self) -> None: ...
+
+    def tool_inventory(self) -> list[dict[str, Any]]: ...
+
+
+class ToolGatewayPort(Protocol):
+    """两层工具网关依赖的最小协调器能力。"""
+
+    async def select_small_tools(
+        self,
+        *,
+        groups: object,
+        query: str,
+        context: ToolContext,
+        limit: int = 12,
+    ) -> str: ...
+
+    async def call_small_tool(
+        self,
+        *,
+        tool_name: str,
+        arguments: dict[str, Any],
+        context: ToolContext,
+    ) -> ToolResult: ...
 
 
 class ToolApprovalAdmin(Protocol):

@@ -14,14 +14,13 @@ DEEPSEEK_REASONING_EFFORT 控制（当前默认 high）。不传 max_tokens，
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence, cast
 
 import json
 
 import httpx
 
 from ports.llm import (
-    LlmClient,
     LlmError,
     LlmMessage,
     LlmResponse,
@@ -30,6 +29,18 @@ from ports.llm import (
     ModelRole,
 )
 from shared.llm_settings import DeepSeekSettings
+
+JsonObject = dict[str, Any]
+
+
+def _json_object(value: object) -> JsonObject:
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): item for key, item in cast(dict[object, Any], value).items()}
+
+
+def _json_list(value: object) -> list[object]:
+    return cast(list[object], value) if isinstance(value, list) else []
 
 
 # ============================================================================
@@ -139,42 +150,38 @@ class DeepSeekClient:
             raise LlmError(f"DeepSeek transport error: {type(exc).__name__}") from exc
 
         try:
-            data = response.json()
+            data = _json_object(response.json())
         except ValueError as exc:
             raise LlmError("DeepSeek returned invalid JSON") from exc
 
-        choices = data.get("choices") or []
-        choice = choices[0] if choices else {}
-        message = choice.get("message") or {}
-        usage = data.get("usage") or {}
-        details = usage.get("completion_tokens_details") or {}
+        choices = _json_list(data.get("choices"))
+        choice = _json_object(choices[0]) if choices else {}
+        message = _json_object(choice.get("message"))
+        usage = _json_object(data.get("usage"))
+        details = _json_object(usage.get("completion_tokens_details"))
         reasoning = message.get("reasoning_content")
-        raw_tool_calls = message.get("tool_calls") or []
+        raw_tool_calls = _json_list(message.get("tool_calls"))
         tool_calls: list[LlmToolCall] = []
-        if isinstance(raw_tool_calls, list):
-            for index, raw in enumerate(raw_tool_calls):
-                if not isinstance(raw, dict):
-                    continue
-                function = raw.get("function") or {}
-                if not isinstance(function, dict):
-                    continue
-                name = str(function.get("name") or "").strip()
-                if not name:
-                    continue
-                raw_arguments = function.get("arguments")
-                if isinstance(raw_arguments, str):
-                    arguments = raw_arguments
-                elif raw_arguments is None:
-                    arguments = "{}"
-                else:
-                    arguments = json.dumps(raw_arguments, ensure_ascii=False)
-                tool_calls.append(
-                    LlmToolCall(
-                        id=str(raw.get("id") or f"call_{index}"),
-                        name=name,
-                        arguments=arguments,
-                    )
+        for index, raw_value in enumerate(raw_tool_calls):
+            raw = _json_object(raw_value)
+            function = _json_object(raw.get("function"))
+            name = str(function.get("name") or "").strip()
+            if not name:
+                continue
+            raw_arguments = function.get("arguments")
+            if isinstance(raw_arguments, str):
+                arguments = raw_arguments
+            elif raw_arguments is None:
+                arguments = "{}"
+            else:
+                arguments = json.dumps(raw_arguments, ensure_ascii=False)
+            tool_calls.append(
+                LlmToolCall(
+                    id=str(raw.get("id") or f"call_{index}"),
+                    name=name,
+                    arguments=arguments,
                 )
+            )
         return LlmResponse(
             text=str(message.get("content") or ""),
             model=str(data.get("model") or model),

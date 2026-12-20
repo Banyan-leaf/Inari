@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 _MCP_TRANSPORTS = {"stdio", "http"}
 
@@ -181,7 +181,7 @@ def parse_mcp_server(item: object) -> McpServerConfig:
     return _parse_server(item)
 
 
-def mcp_server_to_dict(server: McpServerConfig) -> dict:
+def mcp_server_to_dict(server: McpServerConfig) -> dict[str, Any]:
     """Serialize a server config for persistence; this may contain secrets."""
     return {
         "name": server.name,

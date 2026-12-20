@@ -13,6 +13,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
+from ports.admin_repository import AuditRepository
 from ports.memory import MemoryScope
 from ports.tools import ToolAuditRecord, ToolStore
 from shared.observability import emit_event
@@ -29,7 +30,7 @@ class AuditService:
         self,
         *,
         tool_store: ToolStore | None = None,
-        admin_repository: Any = None,
+        admin_repository: AuditRepository | None = None,
     ) -> None:
         """初始化实例。"""
         self._tool_store = tool_store

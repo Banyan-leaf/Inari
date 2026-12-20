@@ -10,9 +10,15 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
-from ports.tools import ToolContext, ToolExample, ToolManifest, ToolResult
+from ports.tools import (
+    ToolContext,
+    ToolExample,
+    ToolGatewayPort,
+    ToolManifest,
+    ToolResult,
+)
 
 
 class SelectToolsTool:
@@ -61,7 +67,7 @@ class SelectToolsTool:
     )
     timeout_seconds = 55.0
 
-    def __init__(self, manager: Any) -> None:
+    def __init__(self, manager: ToolGatewayPort) -> None:
         self._manager = manager
         # 网关本身要留足内部异步搜索/取 schema 的时间
         self.manifest = replace(
@@ -119,7 +125,7 @@ class CallToolTool:
     )
     timeout_seconds = 50.0
 
-    def __init__(self, manager: Any) -> None:
+    def __init__(self, manager: ToolGatewayPort) -> None:
         self._manager = manager
         self.manifest = replace(
             self.__class__.manifest, timeout_seconds=self.timeout_seconds
@@ -130,10 +136,13 @@ class CallToolTool:
     ) -> ToolResult:
         tool_name = str(arguments.get("tool") or "").strip()
         tool_arguments = arguments.get("arguments")
-        if not isinstance(tool_arguments, dict):
-            tool_arguments = {}
+        normalized_arguments = (
+            cast(dict[str, Any], tool_arguments)
+            if isinstance(tool_arguments, dict)
+            else {}
+        )
         return await self._manager.call_small_tool(
             tool_name=tool_name,
-            arguments=tool_arguments,
+            arguments=normalized_arguments,
             context=context,
         )

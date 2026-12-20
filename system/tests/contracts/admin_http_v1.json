@@ -1,0 +1,1713 @@
+{
+  "description": "Golden responses for Inari /admin/api/* and /health.",
+  "health": {
+    "request": {
+      "method": "GET",
+      "path": "/health"
+    },
+    "response": {
+      "cache_control": null,
+      "content_type": "text/html; charset=utf-8",
+      "status": 200,
+      "text": "ok"
+    }
+  },
+  "route_inventory": [
+    {
+      "endpoint": "inari-admin-api-admin-audit",
+      "method": "GET",
+      "path": "/admin/api/admin-audit"
+    },
+    {
+      "endpoint": "inari-admin-api-aliases",
+      "method": "GET",
+      "path": "/admin/api/aliases"
+    },
+    {
+      "endpoint": "inari-admin-api-alias-save",
+      "method": "POST",
+      "path": "/admin/api/aliases"
+    },
+    {
+      "endpoint": "inari-admin-api-alias-delete",
+      "method": "POST",
+      "path": "/admin/api/aliases/delete"
+    },
+    {
+      "endpoint": "inari-admin-api-config",
+      "method": "GET",
+      "path": "/admin/api/config"
+    },
+    {
+      "endpoint": "inari-admin-api-config-versions",
+      "method": "GET",
+      "path": "/admin/api/config-versions"
+    },
+    {
+      "endpoint": "inari-admin-api-config-diff",
+      "method": "GET",
+      "path": "/admin/api/config/diff"
+    },
+    {
+      "endpoint": "inari-admin-api-config-rollback",
+      "method": "POST",
+      "path": "/admin/api/config/rollback"
+    },
+    {
+      "endpoint": "inari-admin-api-config-snapshot",
+      "method": "POST",
+      "path": "/admin/api/config/snapshot"
+    },
+    {
+      "endpoint": "inari-admin-api-evaluation",
+      "method": "GET",
+      "path": "/admin/api/evaluation"
+    },
+    {
+      "endpoint": "inari-admin-api-graph-pending",
+      "method": "GET",
+      "path": "/admin/api/graph/pending"
+    },
+    {
+      "endpoint": "inari-admin-api-graph-review",
+      "method": "POST",
+      "path": "/admin/api/graph/review"
+    },
+    {
+      "endpoint": "inari-admin-api-jobs",
+      "method": "GET",
+      "path": "/admin/api/jobs"
+    },
+    {
+      "endpoint": "inari-admin-api-mcp-refresh",
+      "method": "POST",
+      "path": "/admin/api/mcp/refresh"
+    },
+    {
+      "endpoint": "inari-admin-api-mcp-servers",
+      "method": "GET",
+      "path": "/admin/api/mcp/servers"
+    },
+    {
+      "endpoint": "inari-admin-api-mcp-save",
+      "method": "POST",
+      "path": "/admin/api/mcp/servers"
+    },
+    {
+      "endpoint": "inari-admin-api-mcp-delete",
+      "method": "POST",
+      "path": "/admin/api/mcp/servers/delete"
+    },
+    {
+      "endpoint": "inari-admin-api-mcp-toggle",
+      "method": "POST",
+      "path": "/admin/api/mcp/servers/toggle"
+    },
+    {
+      "endpoint": "inari-admin-api-memories",
+      "method": "GET",
+      "path": "/admin/api/memories"
+    },
+    {
+      "endpoint": "inari-admin-api-memory-deactivate",
+      "method": "POST",
+      "path": "/admin/api/memories/deactivate"
+    },
+    {
+      "endpoint": "inari-admin-api-memory-reindex",
+      "method": "POST",
+      "path": "/admin/api/memories/reindex"
+    },
+    {
+      "endpoint": "inari-admin-api-memory-update",
+      "method": "POST",
+      "path": "/admin/api/memories/update"
+    },
+    {
+      "endpoint": "inari-admin-api-overview",
+      "method": "GET",
+      "path": "/admin/api/overview"
+    },
+    {
+      "endpoint": "inari-admin-api-approvals",
+      "method": "GET",
+      "path": "/admin/api/tool-approvals"
+    },
+    {
+      "endpoint": "inari-admin-api-approve",
+      "method": "POST",
+      "path": "/admin/api/tool-approvals/approve"
+    },
+    {
+      "endpoint": "inari-admin-api-deny",
+      "method": "POST",
+      "path": "/admin/api/tool-approvals/deny"
+    },
+    {
+      "endpoint": "inari-admin-api-tool-audit",
+      "method": "GET",
+      "path": "/admin/api/tool-audit"
+    },
+    {
+      "endpoint": "inari-admin-api-tool-policies",
+      "method": "GET",
+      "path": "/admin/api/tool-policies"
+    },
+    {
+      "endpoint": "inari-admin-api-tool-policy-save",
+      "method": "POST",
+      "path": "/admin/api/tool-policies"
+    },
+    {
+      "endpoint": "inari-admin-api-tool-policy-delete",
+      "method": "POST",
+      "path": "/admin/api/tool-policies/delete"
+    },
+    {
+      "endpoint": "inari-admin-api-tools",
+      "method": "GET",
+      "path": "/admin/api/tools"
+    },
+    {
+      "endpoint": "inari-admin-api-tool-toggle",
+      "method": "POST",
+      "path": "/admin/api/tools/toggle"
+    },
+    {
+      "endpoint": "inari-admin-api-usage",
+      "method": "GET",
+      "path": "/admin/api/usage"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "overview.success",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/overview"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "queues": {
+              "tool_approvals": {
+                "pending": 1
+              }
+            },
+            "runtime": {
+              "chat_model": "deepseek-chat",
+              "embedding": "bge/1024d",
+              "graph_enabled": true
+            },
+            "tables": {
+              "messages": 12
+            }
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {},
+          "method": "admin_overview"
+        }
+      ]
+    },
+    {
+      "name": "memories.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/memories?scope=private%3A123&include_inactive=true&limit=2"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "confidence": 0.9,
+              "content": "用户喜欢美式咖啡",
+              "created_at": "2026-12-20T12:00:00+00:00",
+              "id": "00000000-0000-0000-0000-000000000001",
+              "importance": 0.8,
+              "is_active": true,
+              "kind": "fact",
+              "scope_id": "123",
+              "scope_type": "private",
+              "subject_user_id": "123",
+              "superseded_by": null,
+              "updated_at": "2026-12-20T12:00:00+00:00"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "include_inactive": true,
+            "limit": 2,
+            "scope": "private:123",
+            "subject_user_id": null
+          },
+          "method": "admin_memories"
+        }
+      ]
+    },
+    {
+      "name": "memories.update",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "content": "用户喜欢乌龙茶",
+          "memory_id": "00000000-0000-0000-0000-000000000001",
+          "scope": "private:123"
+        },
+        "method": "POST",
+        "path": "/admin/api/memories/update"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "embedding_updated": true,
+            "graph_requeued": true,
+            "updated": true
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin",
+            "content": "用户喜欢乌龙茶",
+            "memory_id": "00000000-0000-0000-0000-000000000001",
+            "scope": "private:123"
+          },
+          "method": "admin_update_memory"
+        }
+      ]
+    },
+    {
+      "name": "memories.deactivate",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "memory_id": "00000000-0000-0000-0000-000000000001",
+          "scope": "private:123"
+        },
+        "method": "POST",
+        "path": "/admin/api/memories/deactivate"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "deactivated": true
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin",
+            "memory_id": "00000000-0000-0000-0000-000000000001",
+            "scope": "private:123"
+          },
+          "method": "admin_deactivate_memory"
+        }
+      ]
+    },
+    {
+      "name": "memories.reindex.dry_run",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "dry_run": true,
+          "force": true,
+          "limit": 10,
+          "scope": "private:123"
+        },
+        "method": "POST",
+        "path": "/admin/api/memories/reindex"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "dry_run": true,
+            "scanned": 4,
+            "updated": 0
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin",
+            "dry_run": true,
+            "force": true,
+            "limit": 10,
+            "scope": "private:123"
+          },
+          "method": "admin_reindex_embeddings"
+        }
+      ]
+    },
+    {
+      "name": "aliases.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/aliases?subject_user_id=123&q=coffee&limit=2"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "alias": "咖啡搭子",
+              "confidence": 0.9,
+              "created_at": "2026-12-20T12:00:00+00:00",
+              "id": 1,
+              "is_active": true,
+              "normalized_alias": "咖啡搭子",
+              "source": "manual",
+              "subject_user_id": "123",
+              "updated_at": "2026-12-20T12:00:00+00:00"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "limit": 2,
+            "q": "coffee",
+            "subject_user_id": "123"
+          },
+          "method": "admin_user_aliases"
+        }
+      ]
+    },
+    {
+      "name": "aliases.save",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "alias": "咖啡搭子",
+          "subject_user_id": "123"
+        },
+        "method": "POST",
+        "path": "/admin/api/aliases"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "alias": "咖啡搭子",
+            "confidence": 0.9,
+            "id": 1,
+            "is_active": true,
+            "normalized_alias": "咖啡搭子",
+            "source": "manual",
+            "subject_user_id": "123"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin",
+            "alias": "咖啡搭子",
+            "subject_user_id": "123"
+          },
+          "method": "admin_save_alias"
+        }
+      ]
+    },
+    {
+      "name": "aliases.delete",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "alias": "咖啡搭子",
+          "subject_user_id": "123"
+        },
+        "method": "POST",
+        "path": "/admin/api/aliases/delete"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "deleted": true
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin",
+            "alias": "咖啡搭子",
+            "subject_user_id": "123"
+          },
+          "method": "admin_delete_alias"
+        }
+      ]
+    },
+    {
+      "name": "mcp.servers",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/mcp/servers"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "enabled": true,
+              "name": "context7",
+              "source": "env",
+              "status": "ready",
+              "tool_count": 9,
+              "transport": "http"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {},
+          "method": "admin_mcp_servers"
+        }
+      ]
+    },
+    {
+      "name": "mcp.save",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "enabled": true,
+          "name": "demo",
+          "transport": "http",
+          "url": "https://mcp.example.test"
+        },
+        "method": "POST",
+        "path": "/admin/api/mcp/servers"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "enabled": true,
+            "name": "demo",
+            "source": "db",
+            "status": "ready",
+            "tool_count": 2,
+            "transport": "http"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            {
+              "enabled": true,
+              "name": "demo",
+              "transport": "http",
+              "url": "https://mcp.example.test"
+            }
+          ],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_save_mcp_server"
+        }
+      ]
+    },
+    {
+      "name": "mcp.delete",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "name": "demo"
+        },
+        "method": "POST",
+        "path": "/admin/api/mcp/servers/delete"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "deleted": true,
+            "name": "demo"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            "demo"
+          ],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_delete_mcp_server"
+        }
+      ]
+    },
+    {
+      "name": "mcp.toggle",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "enabled": false,
+          "name": "demo"
+        },
+        "method": "POST",
+        "path": "/admin/api/mcp/servers/toggle"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "enabled": false,
+            "name": "demo",
+            "source": "db",
+            "status": "disabled",
+            "tool_count": 0,
+            "transport": "http"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            "demo",
+            false
+          ],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_toggle_mcp_server"
+        }
+      ]
+    },
+    {
+      "name": "mcp.refresh",
+      "request": {
+        "authenticated": true,
+        "method": "POST",
+        "path": "/admin/api/mcp/refresh"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "servers": [
+              {
+                "name": "context7",
+                "status": "ready"
+              }
+            ],
+            "tools": [
+              {
+                "enabled": true,
+                "name": "echo_text"
+              }
+            ]
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_refresh_mcp"
+        }
+      ]
+    },
+    {
+      "name": "approvals.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/tool-approvals?status=pending&limit=2"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "id": "approval-1",
+              "scope_id": "100",
+              "scope_type": "group",
+              "status": "pending",
+              "tool_name": "demo_write"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "limit": 2,
+            "status": "pending"
+          },
+          "method": "admin_tool_approvals"
+        }
+      ]
+    },
+    {
+      "name": "tool_audit.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/tool-audit?limit=3"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "id": 1,
+              "latency_ms": 4,
+              "status": "ok",
+              "tool_name": "echo_text"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            3
+          ],
+          "kwargs": {},
+          "method": "admin_tool_audit"
+        }
+      ]
+    },
+    {
+      "name": "tools.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/tools"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "mcp_servers": [],
+            "policies": [],
+            "tools": [
+              {
+                "enabled": true,
+                "name": "echo_text",
+                "risk": "read"
+              }
+            ]
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {},
+          "method": "admin_tools"
+        }
+      ]
+    },
+    {
+      "name": "tool_policies.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/tool-policies"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "decision": "allow",
+              "rate_limit_per_minute": 20,
+              "require_approval": false,
+              "scope_id": "100",
+              "scope_type": "group",
+              "tool_name": "echo_text"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {},
+          "method": "admin_tool_policies"
+        }
+      ]
+    },
+    {
+      "name": "tool_policies.save",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "decision": "allow",
+          "rate_limit_per_minute": 20,
+          "require_approval": false,
+          "scope_id": "100",
+          "scope_type": "group",
+          "tool_name": "echo_text"
+        },
+        "method": "POST",
+        "path": "/admin/api/tool-policies"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "decision": "allow",
+            "rate_limit_per_minute": 20,
+            "require_approval": false,
+            "scope_id": "100",
+            "scope_type": "group",
+            "tool_name": "echo_text"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            {
+              "decision": "allow",
+              "rate_limit_per_minute": 20,
+              "require_approval": false,
+              "scope_id": "100",
+              "scope_type": "group",
+              "tool_name": "echo_text"
+            }
+          ],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_set_tool_policy"
+        }
+      ]
+    },
+    {
+      "name": "tool_policies.delete",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "scope_id": "100",
+          "scope_type": "group",
+          "tool_name": "echo_text"
+        },
+        "method": "POST",
+        "path": "/admin/api/tool-policies/delete"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "deleted": true
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin",
+            "scope_id": "100",
+            "scope_type": "group",
+            "tool_name": "echo_text"
+          },
+          "method": "admin_delete_tool_policy"
+        }
+      ]
+    },
+    {
+      "name": "tools.toggle",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "enabled": false,
+          "tool_name": "echo_text"
+        },
+        "method": "POST",
+        "path": "/admin/api/tools/toggle"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "tool": {
+              "enabled": false,
+              "name": "echo_text",
+              "risk": "read"
+            }
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin",
+            "enabled": false,
+            "tool_name": "echo_text"
+          },
+          "method": "admin_set_tool_enabled"
+        }
+      ]
+    },
+    {
+      "name": "approvals.approve",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "approval_id": "approval-1",
+          "confirmation_code": "123456"
+        },
+        "method": "POST",
+        "path": "/admin/api/tool-approvals/approve"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "delivered": true,
+            "reply": "已批准工具调用",
+            "resumed": true
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            "approval-1"
+          ],
+          "kwargs": {
+            "actor": "web-admin",
+            "confirmation_code": "123456"
+          },
+          "method": "admin_approve_tool"
+        }
+      ]
+    },
+    {
+      "name": "approvals.deny",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "approval_id": "approval-1"
+        },
+        "method": "POST",
+        "path": "/admin/api/tool-approvals/deny"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "reply": "已拒绝工具调用"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            "approval-1"
+          ],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_deny_tool"
+        }
+      ]
+    },
+    {
+      "name": "graph.pending",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/graph/pending?limit=2"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "confidence": 0.54,
+              "id": "relation-1",
+              "object": "美式咖啡",
+              "predicate": "喜欢",
+              "subject": "用户123"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            2
+          ],
+          "kwargs": {},
+          "method": "admin_graph_pending"
+        }
+      ]
+    },
+    {
+      "name": "graph.review",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "approve": true,
+          "relation_id": "relation-1"
+        },
+        "method": "POST",
+        "path": "/admin/api/graph/review"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "approve": true,
+            "reviewed": true
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            "relation-1"
+          ],
+          "kwargs": {
+            "actor": "web-admin",
+            "approve": true
+          },
+          "method": "admin_graph_review"
+        }
+      ]
+    },
+    {
+      "name": "config.read",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/config"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "config": {
+              "chat_model": "deepseek-chat",
+              "embedding": "bge/1024d",
+              "graph_enabled": true,
+              "mcp": [],
+              "prompt_hashes": {
+                "chat_system": "0123456789abcdef"
+              },
+              "tool_policies": [],
+              "tool_settings": {
+                "enabled": true,
+                "max_tool_rounds": 3
+              },
+              "tool_toggles": {
+                "echo_text": true
+              },
+              "utility_model": "deepseek-chat"
+            }
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {},
+          "method": "admin_config"
+        }
+      ]
+    },
+    {
+      "name": "config.versions",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/config-versions?limit=2"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "actor": "web-admin",
+              "created_at": "2026-12-20T12:00:00+00:00",
+              "id": 7,
+              "version_hash": "snapshot-hash"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            2
+          ],
+          "kwargs": {},
+          "method": "admin_config_versions"
+        }
+      ]
+    },
+    {
+      "name": "config.snapshot",
+      "request": {
+        "authenticated": true,
+        "method": "POST",
+        "path": "/admin/api/config/snapshot"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "actor": "web-admin",
+            "created_at": "2026-12-20T12:05:00+00:00",
+            "id": 8,
+            "version_hash": "new-snapshot-hash"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_create_config_snapshot"
+        }
+      ]
+    },
+    {
+      "name": "config.diff",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/config/diff?id=7"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "changed": [
+              "tool_toggles"
+            ],
+            "current": {
+              "tool_toggles": {
+                "echo_text": false
+              }
+            },
+            "snapshot": {
+              "tool_toggles": {
+                "echo_text": true
+              }
+            },
+            "snapshot_id": 7,
+            "version_hash": "snapshot-hash"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            7
+          ],
+          "kwargs": {},
+          "method": "admin_config_diff"
+        }
+      ]
+    },
+    {
+      "name": "config.rollback",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "snapshot_id": 7
+        },
+        "method": "POST",
+        "path": "/admin/api/config/rollback"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "restored": [
+              "tool_toggles",
+              "tool_policies",
+              "mcp_db_servers"
+            ],
+            "snapshot_id": 7,
+            "version_hash": "snapshot-hash"
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            7
+          ],
+          "kwargs": {
+            "actor": "web-admin"
+          },
+          "method": "admin_rollback_config_snapshot"
+        }
+      ]
+    },
+    {
+      "name": "jobs.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/jobs?limit=2"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "graph_extract_jobs": [],
+            "graph_outbox": [],
+            "turn_jobs": [
+              {
+                "attempts": 0,
+                "id": 1,
+                "status": "done"
+              }
+            ]
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            2
+          ],
+          "kwargs": {},
+          "method": "admin_jobs"
+        }
+      ]
+    },
+    {
+      "name": "usage.read",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/usage?days=3"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "rows": [
+              {
+                "calls": 3,
+                "day": "2026-12-20",
+                "stage": "chat",
+                "total_tokens": 128
+              }
+            ],
+            "window_days": 3
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            3
+          ],
+          "kwargs": {},
+          "method": "admin_usage"
+        }
+      ]
+    },
+    {
+      "name": "evaluation.read",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/evaluation"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": {
+            "acceptance": null,
+            "acceptance_path": "/shared/m4_acceptance_report.json",
+            "available": false,
+            "path": "/shared/memory_eval.json",
+            "report": null
+          },
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [],
+          "kwargs": {},
+          "method": "admin_evaluation"
+        }
+      ]
+    },
+    {
+      "name": "admin_audit.list",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/admin-audit?limit=2"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "data": [
+            {
+              "action": "memory_update",
+              "actor": "web-admin",
+              "id": 1,
+              "status": "ok",
+              "target": "private:123"
+            }
+          ],
+          "ok": true
+        },
+        "status": 200
+      },
+      "service_calls": [
+        {
+          "args": [
+            2
+          ],
+          "kwargs": {},
+          "method": "admin_admin_audit"
+        }
+      ]
+    },
+    {
+      "name": "auth.missing_token",
+      "request": {
+        "authenticated": false,
+        "method": "GET",
+        "path": "/admin/api/overview"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "unauthorized",
+          "ok": false
+        },
+        "status": 401
+      },
+      "service_calls": []
+    },
+    {
+      "name": "body.not_json_object",
+      "request": {
+        "authenticated": true,
+        "method": "POST",
+        "path": "/admin/api/memories/update",
+        "raw_body": "[]"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "body must be a JSON object",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "query.invalid_limit",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/memories?limit=abc"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "limit/limit-like parameter must be an integer",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "memories.update.missing_fields",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/memories/update"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "scope, memory_id and content are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "memories.deactivate.missing_fields",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/memories/deactivate"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "scope and memory_id are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "aliases.save.missing_fields",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/aliases"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "alias and subject_user_id are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "aliases.delete.missing_fields",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/aliases/delete"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "alias and subject_user_id are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "mcp.delete.missing_name",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/mcp/servers/delete"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "name is required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "mcp.toggle.invalid_enabled",
+      "request": {
+        "authenticated": true,
+        "json": {
+          "enabled": "yes",
+          "name": "demo"
+        },
+        "method": "POST",
+        "path": "/admin/api/mcp/servers/toggle"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "name and boolean enabled are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "tool_policies.delete.missing_fields",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/tool-policies/delete"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "scope_type, scope_id and tool_name are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "tools.toggle.missing_fields",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/tools/toggle"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "tool_name and boolean enabled are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "approvals.approve.missing_id",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/tool-approvals/approve"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "approval_id is required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "approvals.deny.missing_id",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/tool-approvals/deny"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "approval_id is required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "graph.review.missing_fields",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/graph/review"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "relation_id and boolean approve are required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "config.diff.missing_id",
+      "request": {
+        "authenticated": true,
+        "method": "GET",
+        "path": "/admin/api/config/diff"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "id is required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    },
+    {
+      "name": "config.rollback.missing_snapshot_id",
+      "request": {
+        "authenticated": true,
+        "json": {},
+        "method": "POST",
+        "path": "/admin/api/config/rollback"
+      },
+      "response": {
+        "cache_control": "no-store",
+        "content_type": "application/json; charset=utf-8",
+        "json": {
+          "error": "snapshot_id is required",
+          "ok": false
+        },
+        "status": 400
+      },
+      "service_calls": []
+    }
+  ],
+  "schema_version": 1,
+  "update": "Run INARI_UPDATE_API_SNAPSHOT=1 after an intentional contract change."
+}

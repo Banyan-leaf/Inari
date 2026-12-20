@@ -12,7 +12,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ports.memory import MemoryScope, MemoryStore
+from ports.audit import AuditPort
+from ports.embedding import EmbeddingProvider
+from ports.graph import GraphMaintenancePort
+from ports.memory import MemoryCommandRepository, MemoryScope
 from ports.memory_admin import MemoryCommandRequest
 
 logger = logging.getLogger(__name__)
@@ -25,11 +28,11 @@ class MemoryCommandService:
     """MemoryCommandService：用户可读的记忆管理命令实现。"""
     def __init__(
         self,
-        store: MemoryStore,
+        store: MemoryCommandRepository,
         *,
-        embedding_provider: Any = None,
-        graph_service: Any = None,
-        audit_service: Any = None,
+        embedding_provider: EmbeddingProvider | None = None,
+        graph_service: GraphMaintenancePort | None = None,
+        audit_service: AuditPort | None = None,
     ) -> None:
         self._store = store
         self._embedding_provider = embedding_provider
@@ -48,13 +51,17 @@ class MemoryCommandService:
         try:
             vectors = await self._embedding_provider.embed([text])
             if vectors:
-                return vectors[0], getattr(self._embedding_provider, "model", None)
+                return vectors[0], self._embedding_provider.model
         except Exception as exc:  # noqa: BLE001 - keyword fallback
             logger.warning("memory command embedding failed: %s", type(exc).__name__)
         return None, None
 
     async def _audit(
-        self, request: MemoryCommandRequest, action: str, target: str, detail: dict
+        self,
+        request: MemoryCommandRequest,
+        action: str,
+        target: str,
+        detail: dict[str, Any],
     ) -> None:
         if self._audit_service is None:
             return
@@ -81,7 +88,7 @@ class MemoryCommandService:
         return str(memory_id)[:8]
 
     async def show_memories(self, request: MemoryCommandRequest) -> str:
-        scope, memories = await self._memories(request)
+        _, memories = await self._memories(request)
         if not memories:
             return "当前没有关于你的长期记忆。"
         lines = [f"当前关于你的长期记忆（{len(memories)} 条）："]

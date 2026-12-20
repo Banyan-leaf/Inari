@@ -14,7 +14,7 @@ import logging
 import math
 import re
 import time
-from typing import Sequence
+from typing import Any, Sequence, cast
 from uuid import UUID
 
 from ports.llm import LlmClient, LlmMessage, LlmResponse
@@ -23,6 +23,12 @@ from shared.json_parse import parse_json_object
 
 ALLOWED_KINDS = {"fact", "preference", "event", "relation"}
 logger = logging.getLogger(__name__)
+
+
+def _json_object(value: object) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): item for key, item in cast(dict[object, Any], value).items()}
 
 _ALIAS_SELF_CLAIM_RE = re.compile(
     r"(?:称呼自己|以.{0,24}称呼自己|自称|自称为|自己叫|给自己取)"
@@ -135,7 +141,7 @@ def _parse_supersedes(raw: object, allowed: set[UUID]) -> tuple[UUID, ...]:
     if not isinstance(raw, list):
         return ()
     result: list[UUID] = []
-    for value in raw:
+    for value in cast(list[object], raw):
         try:
             memory_id = UUID(str(value))
         except (ValueError, TypeError, AttributeError):
@@ -234,9 +240,8 @@ class MemoryExtractor:
         allowed_ids = {memory.id for memory in existing}
         results: list[ExtractedMemory] = []
         seen: set[str] = set()
-        for raw in raw_items:
-            if not isinstance(raw, dict):
-                continue
+        for raw_value in cast(list[object], raw_items):
+            raw = _json_object(raw_value)
             content_text = _clean_content(raw.get("content"), self._max_content_chars)
             if not content_text or content_text in seen:
                 continue

@@ -1,5 +1,8 @@
 # Inari M2 图记忆架构
 
+> [!warning] 历史里程碑文档
+> 本页记录 M2 图谱阶段设计。当前 Graph query/write/job/outbox repository 与投影链路见 [[current-architecture|Inari 当前生产架构]]。
+
 ## 目标
 
 - 从长期记忆抽取实体与关系，形成可查询的 1–2 跳知识图谱。

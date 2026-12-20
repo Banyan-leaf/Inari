@@ -10,9 +10,10 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Protocol
+from typing import Protocol, TypeVar
 
-ChatAction = Callable[[], Awaitable[None]]
+ResultT = TypeVar("ResultT")
+ChatAction = Callable[[], Awaitable[ResultT]]
 
 
 # ============================================================================
@@ -20,13 +21,13 @@ ChatAction = Callable[[], Awaitable[None]]
 # ============================================================================
 class Scheduler(Protocol):
     """Scheduler：调度端口：协议无关的对话任务调度的端口/协议接口。"""
-    def submit(
+    async def run(
         self,
-        action: ChatAction,
+        action: ChatAction[ResultT],
         *,
         scope: str,
         user_id: str,
         is_group: bool,
-    ) -> None: ...
+    ) -> ResultT | None: ...
 
     async def close(self) -> None: ...

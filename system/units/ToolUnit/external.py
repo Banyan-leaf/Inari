@@ -75,9 +75,13 @@ class ExternalMcpTool:
         else:
             risk = "write"
             requires_approval = True
-        schema = remote.input_schema
-        if not isinstance(schema, dict):
-            schema = {"type": "object", "properties": {}, "additionalProperties": False}
+        schema: dict[str, Any] = dict(remote.input_schema)
+        if not schema:
+            schema = {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+            }
         tool_name = _local_name(server.name, remote.name)
         description = f"[MCP:{server.name}] {remote.description or remote.name}"
         category = {

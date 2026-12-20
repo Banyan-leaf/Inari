@@ -1,5 +1,8 @@
 # M0 基础链路架构
 
+> [!warning] 历史里程碑文档
+> 本页记录 M0 阶段的 OneBot 接入设计，所述 `adapters/driving/onebot` 已由 AstrBot plugin + `MessageDispatcher` 取代。当前结构见 [[current-architecture|Inari 当前生产架构]]。
+
 ## 目标
 
 在 Inari 内落地可重复启动的 QQ 机器人基础链路：

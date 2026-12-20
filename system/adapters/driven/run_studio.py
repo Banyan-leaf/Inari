@@ -16,13 +16,19 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from typing import cast
+
+from ports.run_studio import (
+    RunStudioLicense,
+    RunStudioPackage,
+    RunStudioProvisioningError,
+)
 
 BAD_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 ZW0, ZW1, ZWEND = "\u200b", "\u200c", "\u200d"
 
 
-class RunStudioError(RuntimeError):
-    """Run Studio 处理失败（消息可直接展示给用户）。"""
+RunStudioError = RunStudioProvisioningError
 
 
 def _safe_component(value: object, fallback: str) -> str:
@@ -92,7 +98,7 @@ class RunStudioProvisioner:
             kid=os.getenv("RUN_STUDIO_KID", "k1"),
         )
 
-    async def _run_script(self, *args: str) -> dict:
+    async def _run_script(self, *args: str) -> dict[str, object]:
         if not self.enabled:
             raise RunStudioError("Run-Studio 功能未启用。")
         if not self.script.is_file():
@@ -122,10 +128,13 @@ class RunStudioProvisioner:
         if not lines:
             raise RunStudioError("Run-Studio 脚本没有返回结果。")
         try:
-            result = json.loads(lines[-1])
+            parsed: object = json.loads(lines[-1])
         except ValueError as exc:
             raise RunStudioError("Run-Studio 脚本输出无效。") from exc
-        if not isinstance(result, dict) or not result.get("ok"):
+        if not isinstance(parsed, dict):
+            raise RunStudioError("Run-Studio 脚本执行失败。")
+        result = cast(dict[str, object], parsed)
+        if not result.get("ok"):
             raise RunStudioError("Run-Studio 脚本执行失败。")
         return result
 
@@ -139,7 +148,9 @@ class RunStudioProvisioner:
             index += 1
         return candidate
 
-    async def create_package(self, *, qq: str, group_nickname: str) -> dict:
+    async def create_package(
+        self, *, qq: str, group_nickname: str
+    ) -> RunStudioPackage:
         """生成带 QQ 水印的用户目录并打包为 zip。"""
 
         qq = str(qq).strip()
@@ -172,12 +183,7 @@ class RunStudioProvisioner:
             )
             if not zip_path.is_file():
                 raise RunStudioError("Run-Studio 压缩失败。")
-            return {
-                "folder": folder,
-                "folder_name": folder.name,
-                "zip_path": zip_path,
-                "zip_name": zip_path.name,
-            }
+            return RunStudioPackage(zip_path=zip_path, zip_name=zip_path.name)
 
     def _find_latest_folder(self, qq: str) -> Path | None:
         mapping = self.out_dir / "recipient-map.jsonl"
@@ -211,7 +217,9 @@ class RunStudioProvisioner:
                 return folder
         return None
 
-    async def sign_license(self, *, qq: str, request_code: str) -> dict:
+    async def sign_license(
+        self, *, qq: str, request_code: str
+    ) -> RunStudioLicense:
         """用邀请码 + 私钥给该 QQ 的专属副本签发 license.json。"""
 
         qq = str(qq).strip()
@@ -234,4 +242,4 @@ class RunStudioProvisioner:
             license_path = Path(str(result.get("license") or ""))
             if not license_path.is_file():
                 raise RunStudioError("授权文件生成失败。")
-            return {"license_path": license_path, "folder": folder}
+            return RunStudioLicense(license_path=license_path)

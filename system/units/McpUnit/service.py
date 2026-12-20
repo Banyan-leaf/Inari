@@ -9,23 +9,34 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import asyncio
 import logging
 import os
 import re
 import time
-from typing import Any
+from typing import Any, cast
 
 from typing import Callable
+from ports.admin_repository import McpRegistryRepository
 from ports.mcp import McpClient
+from ports.tools import ToolRegistryAdminPort
 from shared.mcp_settings import McpServerConfig, McpSettings, parse_mcp_server
 from shared.tool_settings import ToolSettings
 from units.ToolUnit.external import ExternalMcpTool
-from units.ToolUnit.manager import McpManager
 from units.ToolUnit.metadata import load_tool_overrides
 
 logger = logging.getLogger(__name__)
+JsonObject = dict[str, Any]
+
+
+def _json_object(value: object) -> JsonObject:
+    """Normalize an untrusted JSON mapping at the adapter boundary."""
+    if not isinstance(value, dict):
+        return {}
+    return {
+        str(key): item
+        for key, item in cast(dict[object, Any], value).items()
+    }
 
 
 # ============================================================================
@@ -36,8 +47,8 @@ class McpUnit:
     def __init__(
         self,
         *,
-        tool_manager: McpManager,
-        admin_repository: Any,
+        tool_manager: ToolRegistryAdminPort,
+        admin_repository: McpRegistryRepository,
         mcp_settings: McpSettings,
         tool_settings: ToolSettings,
         client_factory: Callable[[McpServerConfig], McpClient],
@@ -84,7 +95,7 @@ class McpUnit:
             if name in seen:
                 logger.warning("database MCP server conflicts with env config; ignored: %s", name)
                 continue
-            payload = dict(row.get("config") or {})
+            payload = _json_object(row.get("config"))
             payload["name"] = name
             payload["enabled"] = bool(row.get("enabled", True))
             try:
@@ -264,7 +275,7 @@ class McpUnit:
         if not isinstance(values, dict):
             return {}
         resolved: dict[str, str] = {}
-        for key, value in values.items():
+        for key, value in cast(dict[object, object], values).items():
             text = str(value)
             if text.startswith("env:"):
                 var_name = text[4:]
@@ -290,7 +301,7 @@ class McpUnit:
         if not isinstance(values, dict):
             return
         sensitive = re.compile(r"(key|token|secret|password|authorization|cookie)", re.I)
-        for key, value in values.items():
+        for key, value in cast(dict[object, object], values).items():
             if sensitive.search(str(key)) and not str(value).startswith("env:"):
                 raise ValueError(f"{label}.{key} must use an env:VARIABLE secret reference")
 
@@ -306,7 +317,7 @@ class McpUnit:
         """
         return bool(re.search(r"(key|token|secret|password|authorization|cookie)", key, re.I))
 
-    async def servers(self) -> list[dict]:
+    async def servers(self) -> list[JsonObject]:
         """servers：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
 
         Returns:
@@ -316,11 +327,14 @@ class McpUnit:
         rows = await repo.list_mcp_server_rows()
         statuses = await repo.list_mcp_server_statuses()
         env_servers = {server.name: server for server in self._mcp_settings.servers}
-        result = [self._mask_server(server, "env") for server in self._mcp_settings.servers]
+        result: list[JsonObject] = [
+            self._mask_server(server, "env")
+            for server in self._mcp_settings.servers
+        ]
         for row in rows:
             if row["name"] in env_servers:
                 continue
-            payload = dict(row.get("config") or {})
+            payload = _json_object(row.get("config"))
             payload["name"] = row["name"]
             payload["enabled"] = bool(row.get("enabled", True))
             try:
@@ -334,7 +348,12 @@ class McpUnit:
             item["last_checked_at"] = status.get("last_checked_at")
         return sorted(result, key=lambda item: item["name"])
 
-    def _mask_server(self, server: McpServerConfig, source: str, meta: dict | None = None) -> dict:
+    def _mask_server(
+        self,
+        server: McpServerConfig,
+        source: str,
+        meta: JsonObject | None = None,
+    ) -> JsonObject:
         """_mask_server：MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存的内部辅助操作。
 
         Args:
@@ -369,7 +388,9 @@ class McpUnit:
             "updated_at": (meta or {}).get("updated_at"),
         }
 
-    async def save_server(self, payload: dict, actor: str = "web-admin") -> dict:
+    async def save_server(
+        self, payload: JsonObject, actor: str = "web-admin"
+    ) -> JsonObject:
         """save_server：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
 
         Args:
@@ -380,8 +401,6 @@ class McpUnit:
             dict。
         """
         repo = self._admin_repository
-        if not isinstance(payload, dict):
-            raise ValueError("payload must be an object")
         name = str(payload.get("name") or "").strip()
         if not name:
             raise ValueError("name is required")
@@ -389,19 +408,20 @@ class McpUnit:
             raise ValueError("server name is managed by environment config")
         rows = {row["name"]: row for row in await repo.list_mcp_server_rows()}
         existing = rows.get(name)
-        merged = dict(payload)
+        merged: JsonObject = dict(payload)
         if existing is not None:
-            old = dict(existing.get("config") or {})
+            old = _json_object(existing.get("config"))
             if "enabled" not in merged:
                 merged["enabled"] = bool(existing.get("enabled", True))
             for field in ("env", "headers"):
                 if field not in merged and field in old:
                     merged[field] = old[field]
                 elif isinstance(merged.get(field), dict):
-                    old_map = old.get(field) or {}
+                    new_map = _json_object(merged.get(field))
+                    old_map = _json_object(old.get(field))
                     merged[field] = {
                         str(key): old_map.get(str(key), "") if value == "***" else str(value)
-                        for key, value in merged[field].items()
+                        for key, value in new_map.items()
                     }
         self._validate_secret_refs(merged.get("env"), "env")
         self._validate_secret_refs(merged.get("headers"), "headers")
@@ -428,9 +448,14 @@ class McpUnit:
             status="ok",
             detail={"transport": cfg.transport, "enabled": cfg.enabled, "created": existing is None},
         )
-        return next((item for item in await self.servers() if item["name"] == cfg.name), {})
+        return next(
+            (item for item in await self.servers() if item["name"] == cfg.name),
+            JsonObject(),
+        )
 
-    async def delete_server(self, name: str, actor: str = "web-admin") -> dict:
+    async def delete_server(
+        self, name: str, actor: str = "web-admin"
+    ) -> JsonObject:
         """delete_server：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
 
         Args:
@@ -451,7 +476,9 @@ class McpUnit:
         )
         return {"name": name, "deleted": True}
 
-    async def toggle_server(self, name: str, enabled: bool, actor: str = "web-admin") -> dict:
+    async def toggle_server(
+        self, name: str, enabled: bool, actor: str = "web-admin"
+    ) -> JsonObject:
         """toggle_server：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
 
         Args:
@@ -477,9 +504,12 @@ class McpUnit:
             status="ok",
             detail={"enabled": bool(enabled)},
         )
-        return next((item for item in await self.servers() if item["name"] == name), {})
+        return next(
+            (item for item in await self.servers() if item["name"] == name),
+            JsonObject(),
+        )
 
-    async def refresh(self, actor: str = "web-admin") -> dict:
+    async def refresh(self, actor: str = "web-admin") -> JsonObject:
         """refresh：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
 
         Args:
@@ -498,7 +528,9 @@ class McpUnit:
         }
 
     @staticmethod
-    def stable_config(servers: list[dict] | None) -> list[dict]:
+    def stable_config(
+        servers: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
         """stable_config：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
 
         Args:
@@ -514,26 +546,27 @@ class McpUnit:
         )
         return [{key: server.get(key) for key in fields} for server in (servers or [])]
 
-    async def snapshot_db_servers(self) -> list[dict]:
+    async def snapshot_db_servers(self) -> list[dict[str, Any]]:
         """snapshot_db_servers：实现MCP 单元：连接/重连外部 server、配置管理、健康状态与 schema 缓存对应逻辑。
 
         Returns:
             list[dict]。
         """
-        result: list[dict] = []
+        result: list[dict[str, Any]] = []
         for row in await self._admin_repository.list_mcp_server_rows():
-            config = dict(row.get("config") or {})
+            config = _json_object(row.get("config"))
             for field in ("env", "headers"):
-                mapping = config.get(field) or {}
+                mapping = config.get(field)
                 if not isinstance(mapping, dict):
                     continue
+                normalized_mapping = _json_object(cast(object, mapping))
                 config[field] = {
                     str(key): (
                         "<redacted>"
                         if self._is_sensitive_key(str(key)) and not str(value).startswith("env:")
                         else str(value)
                     )
-                    for key, value in mapping.items()
+                    for key, value in normalized_mapping.items()
                 }
             result.append(
                 {

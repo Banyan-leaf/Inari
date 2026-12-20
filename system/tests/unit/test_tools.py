@@ -319,6 +319,18 @@ class McpManagerTest(unittest.IsolatedAsyncioTestCase):
         ok = await manager.execute_tool_call("echo_tool", '{"text":"a"}', _context())
         self.assertTrue(ok.ok)
 
+    async def test_reset_tool_overrides_restores_manifest_defaults(self) -> None:
+        """配置回滚重载开关前可清除旧的运行时覆盖。"""
+
+        manager = McpManager(store=None, settings=ToolSettings())
+        manager.register(FakeTool(_manifest("echo_tool", enabled=True)))
+        manager.set_tool_enabled("echo_tool", False)
+        self.assertFalse(manager.tool_inventory()[0]["enabled"])
+
+        manager.reset_tool_overrides()
+
+        self.assertTrue(manager.tool_inventory()[0]["enabled"])
+
     async def test_remove_external_tools_by_source(self) -> None:
         """测试用例：test_remove_external_tools_by_source。"""
         manager = McpManager(store=None, settings=ToolSettings())
