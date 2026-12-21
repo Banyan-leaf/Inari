@@ -74,6 +74,17 @@ SnowLuma（OneBot v11）──反向 WebSocket──▶ AstrBot（aiocqhttp）
 | **PostgreSQL** | 业务事实源：消息、记忆、向量、摘要、档案、别名、图谱投影、任务和审计 |
 | **Neo4j** | 从 PostgreSQL 图真相源投影出来的实体关系图，用于图检索 |
 
+### 分层准则
+
+| 层 | 应当包含 | 不应包含 |
+|---|---|---|
+| `core` | 纯决策、状态转换、评分、预算、验证、格式化 | 数据库连接、HTTP、后台任务生命周期 |
+| `units` | 单个用例的编排、事务边界、降级顺序 | 直接 SQL、平台事件类型、超长策略判断 |
+| `verticals` | 面向场景组合多个用例并决定交付顺序 | 数据库实现、MCP transport 细节 |
+| `ports` | 小而明确的入站与出站契约 | 巨型万能接口、为具体仓储量身定制的泄漏 |
+| `adapters` | 协议翻译、SQL、HTTP、文件系统、远端客户端 | 业务审批规则、命令用例编排 |
+| `composition` | 构造、注入、启动、停止 | 业务判断与数据加工 |
+
 ### 数据流
 
 1. QQ 消息进入 SnowLuma，经 OneBot v11 反向 WebSocket 送到 AstrBot。
